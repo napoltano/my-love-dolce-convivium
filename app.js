@@ -109,7 +109,7 @@ function salvaLocale() {
 }
 
 /* ---------- Operazioni sui dati ---------- */
-function errCloud(e) { console.error(e); toast(String(e && e.code || '').includes('permission') ? 'Permesso negato: accedi di nuovo' : 'Errore di sincronizzazione, riprovo appena possibile'); }
+function errCloud(e) { console.error(e); if (statoCloud !== 'connesso') return; toast(String(e && e.code || '').includes('permission') ? 'Permesso negato: accedi di nuovo' : 'Errore di sincronizzazione, riprovo appena possibile'); }
 function metti(tipo, obj) {
   const a = D[tipo], i = a.findIndex(x => x.id === obj.id);
   if (i < 0) a.push(obj); else a[i] = obj;
@@ -126,7 +126,26 @@ function mettiConfig(c) {
   if (cloud) cloud.set('config', {...c, id: 'main'}).catch(errCloud); else salvaLocale();
 }
 
-/* ---------- Tempo reale (Firebase) ---------- */
+/* ---------- Tempo reale (Firebase) con account e inviti ---------- */
+let mioStaff = null, staff = [], inviti = [], setupFatto = true, mostraAccesso = false;
+let codiceInvito = (new URLSearchParams(location.search).get('invito') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const genCodice = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint32Array(10)); return [...r].map(n => A[n % A.length]).join(''); };
+const linkInvito = c => location.origin + location.pathname + '?invito=' + c;
+const ERRORI = {
+  'invito-inesistente': 'Codice invito non valido: controlla di averlo copiato bene.',
+  'invito-usato': 'Questo invito è già stato usato. Chiedine uno nuovo al titolare.',
+  'invito-scaduto': 'Questo invito è scaduto. Chiedine uno nuovo al titolare.',
+  'auth/email-already-in-use': 'Esiste già un account con questa email: accedi con "Ho già un account".',
+  'auth/weak-password': 'La password deve avere almeno 6 caratteri.',
+  'auth/invalid-email': 'Email non valida.',
+  'auth/invalid-credential': 'Email o password errate.',
+  'auth/wrong-password': 'Email o password errate.',
+  'auth/user-not-found': 'Email o password errate.',
+  'auth/too-many-requests': 'Troppi tentativi: riprova tra qualche minuto.',
+  'permission-denied': 'Operazione non permessa.'
+};
+const msgErr = e => ERRORI[e && (e.code || e.message)] || 'Qualcosa non ha funzionato, riprova.';
+
 async function avviaCloud(cfg) {
   statoCloud = 'connessione'; render();
   try {
@@ -137,34 +156,98 @@ async function avviaCloud(cfg) {
     try { fs = F.initializeFirestore(app, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); }
     catch (e) { fs = F.getFirestore(app); }
     const auth = U.getAuth(app);
+    if (leggi('mldc-emu')) { F.connectFirestoreEmulator(fs, '127.0.0.1', 8085); U.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); } // solo per i test
+    const ref = (...p) => F.doc(fs, ...p);
     const locale = clona(D);
-    let subs = [];
+    const dati = [], gest = [];
+    let stUnsub = null;
+    const stop = a => { a.forEach(f => f()); a.length = 0; };
+    // un ascolto che, se viene rifiutato o cade, riprova da solo dopo qualche secondo
+    const ascolta = crea => {
+      let vivo = true, un = null;
+      const via = () => { un = crea(e => { console.warn(e); if (vivo) setTimeout(() => vivo && via(), 3000); }); };
+      via();
+      return () => { vivo = false; if (un) un(); };
+    };
     const migra = (tipo, snap) => {
       const k = 'mldc-migrato-' + cfg.projectId + '-' + tipo;
-      if (!snap.empty || snap.metadata.fromCache || leggi(k)) return;
+      if (ruolo !== 'admin' || !snap.empty || snap.metadata.fromCache || leggi(k)) return;
       ricorda(k, '1');
-      (locale[tipo] || []).forEach(o => F.setDoc(F.doc(fs, tipo, o.id), clona(o)).catch(errCloud));
+      (locale[tipo] || []).forEach(o => F.setDoc(ref(tipo, o.id), clona(o)).catch(errCloud));
     };
+    async function usaInvito(user, nome, codice) {
+      const s = await F.getDoc(ref('inviti', codice));
+      if (!s.exists()) throw new Error('invito-inesistente');
+      const inv = s.data();
+      if (inv.usatoDa) throw new Error('invito-usato');
+      if (inv.scade < Date.now()) throw new Error('invito-scaduto');
+      const b = F.writeBatch(fs);
+      b.set(ref('staff', user.uid), {uid: user.uid, nome: nome || inv.nome || user.email, email: user.email, ruolo: inv.ruolo, attivo: true, invito: codice, creato: Date.now()});
+      b.update(ref('inviti', codice), {usatoDa: user.uid, usatoIl: Date.now()});
+      await b.commit();
+      codiceInvito = ''; history.replaceState(null, '', location.pathname);
+    }
     cloudApi = {
       login: (e, p) => U.signInWithEmailAndPassword(auth, e, p),
       logout: () => U.signOut(auth),
-      set: (t, o) => F.setDoc(F.doc(fs, t, o.id), clona(o)),
-      del: (t, id) => F.deleteDoc(F.doc(fs, t, id))
+      set: (t, o) => F.setDoc(ref(t, o.id), clona(o)),
+      del: (t, id) => F.deleteDoc(ref(t, id)),
+      async registra(nome, email, pass, codice) {
+        const cred = await U.createUserWithEmailAndPassword(auth, email, pass);
+        try { await usaInvito(cred.user, nome, codice); }
+        catch (e) { await cred.user.delete().catch(() => {}); throw e; }
+      },
+      usaInvito: (nome, codice) => usaInvito(auth.currentUser, nome, codice),
+      async titolare(nome) {
+        const u = auth.currentUser, b = F.writeBatch(fs);
+        b.set(ref('staff', u.uid), {uid: u.uid, nome: nome || u.email, email: u.email, ruolo: 'admin', attivo: true, creato: Date.now()});
+        b.set(ref('config', 'setup'), {proprietario: u.uid, creato: Date.now()});
+        await b.commit();
+      },
+      async creaInvito(ruolo, nome) {
+        const codice = genCodice();
+        await F.setDoc(ref('inviti', codice), {codice, ruolo, nome: nome || '', creato: Date.now(), scade: Date.now() + 7 * 864e5, usatoDa: null, usatoIl: null, creatoDa: auth.currentUser.uid});
+        return codice;
+      },
+      cambiaRuolo: (uid, r) => F.updateDoc(ref('staff', uid), {ruolo: r}),
+      rimuovi: uid => F.deleteDoc(ref('staff', uid)),
+      annullaInvito: c => F.deleteDoc(ref('inviti', c))
     };
     U.onAuthStateChanged(auth, u => {
-      utente = u;
-      subs.forEach(f => f()); subs = [];
-      if (!u) { cloud = null; statoCloud = 'login'; return render(); }
-      cloud = cloudApi; statoCloud = 'connesso';
-      subs = [
-        F.onSnapshot(F.collection(fs, 'presets'), {includeMetadataChanges: true}, s => {
-          D.presets = s.docs.map(d => d.data()).sort((a, b) => (a.ord || 0) - (b.ord || 0));
-          online = !s.metadata.fromCache; migra('presets', s); render();
-        }, errCloud),
-        F.onSnapshot(F.collection(fs, 'ordini'), s => { D.ordini = s.docs.map(d => d.data()); migra('ordini', s); render(); }, errCloud),
-        F.onSnapshot(F.doc(fs, 'config', 'main'), s => { D.config = s.exists() ? s.data() : {pin: ''}; render(); }, errCloud)
-      ];
-      render();
+      utente = u; stop(dati); stop(gest);
+      if (stUnsub) { stUnsub(); stUnsub = null; }
+      mioStaff = null; cloud = null;
+      if (!u) { statoCloud = 'login'; return render(); }
+      statoCloud = 'verifica'; render();
+      let seq = 0, gestRuolo = null;
+      stUnsub = F.onSnapshot(ref('staff', u.uid), {includeMetadataChanges: true}, async s => {
+        const mio = ++seq;
+        if (s.metadata.hasPendingWrites) return; // aspetto la conferma del server
+        if (!s.exists() || !s.data().attivo) {
+          stop(dati); stop(gest); gestRuolo = null; cloud = null; mioStaff = null;
+          let sf = true;
+          try { sf = (await F.getDoc(ref('config', 'setup'))).exists(); } catch (e) {}
+          if (mio !== seq) return;
+          setupFatto = sf; statoCloud = 'senza-accesso'; return render();
+        }
+        mioStaff = s.data(); ruolo = mioStaff.ruolo; cloud = cloudApi; statoCloud = 'connesso';
+        if (!dati.length) dati.push(
+          ascolta(err => F.onSnapshot(F.collection(fs, 'presets'), {includeMetadataChanges: true}, x => {
+            D.presets = x.docs.map(d => d.data()).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+            online = !x.metadata.fromCache; migra('presets', x); render();
+          }, err)),
+          ascolta(err => F.onSnapshot(F.collection(fs, 'ordini'), x => { D.ordini = x.docs.map(d => d.data()); migra('ordini', x); render(); }, err)),
+          ascolta(err => F.onSnapshot(ref('config', 'main'), x => { D.config = x.exists() ? x.data() : {pin: ''}; render(); }, err))
+        );
+        if (gestRuolo !== ruolo) {
+          stop(gest); gestRuolo = ruolo;
+          if (ruolo === 'admin') gest.push(
+            ascolta(err => F.onSnapshot(F.collection(fs, 'staff'), x => { staff = x.docs.map(d => d.data()).sort((a, b) => (a.nome || '').localeCompare(b.nome || '')); render(); }, err)),
+            ascolta(err => F.onSnapshot(F.collection(fs, 'inviti'), x => { inviti = x.docs.map(d => d.data()).filter(i => !i.usatoDa).sort((a, b) => b.creato - a.creato); render(); }, err))
+          );
+        }
+        render();
+      }, errCloud);
     });
   } catch (e) {
     console.error(e); statoCloud = 'errore'; render();
@@ -197,13 +280,13 @@ const puo = {
   soldi: () => ruolo !== 'lab',
   admin: () => ruolo === 'admin'
 };
-const serveLogin = () => CFG && statoCloud !== 'errore' && !utente;
+const serveLogin = () => CFG && statoCloud !== 'errore' && statoCloud !== 'connesso';
 
 function render() {
-  if (ruolo === 'admin' && D.config.pin && leggi('mldc-pinok') !== String(D.config.pin)) ruolo = 'banco';
+  if (!CFG && ruolo === 'admin' && D.config.pin && leggi('mldc-pinok') !== String(D.config.pin)) ruolo = 'banco';
   const vis = VISTE[ruolo] || VISTE.banco;
   if (!vis.includes(vista)) vista = vis[0];
-  $('#nomeRuolo').textContent = RUOLI[ruolo];
+  $('#nomeRuolo').textContent = mioStaff ? `${mioStaff.nome} · ${RUOLI[ruolo]}` : CFG ? 'Account' : RUOLI[ruolo];
   const p = $('#punto');
   p.className = 'punto' + (cloud ? (online ? ' ok' : ' off') : '');
   p.title = cloud ? (online ? 'Sincronizzato in tempo reale' : 'Offline: le modifiche partono appena torna la rete') : 'Dati solo su questo dispositivo';
@@ -214,13 +297,30 @@ function render() {
 }
 
 function vistaLogin() {
-  if (statoCloud === 'connessione') return '<p class="vuoto">Connessione in corso…</p>';
-  return `<div class="blocco" style="max-width:420px;margin:30px auto">
-    <h3>Accedi</h3><p class="sotto">Usa l'account che ti ha dato l'amministratore.</p>
+  const box = h => `<div class="blocco" style="max-width:440px;margin:30px auto">${h}</div>`;
+  if (statoCloud === 'connessione' || statoCloud === 'verifica') return '<p class="vuoto">Connessione in corso…</p>';
+  if (statoCloud === 'senza-accesso') {
+    if (!setupFatto) return box(`<h3>Benvenuto</h3><p class="sotto">L'app non ha ancora un titolare. Se sei il titolare della pasticceria, configura il tuo account come amministratore: da lì potrai invitare i dipendenti.</p>
+      <form id="formTitolare"><label style="margin:14px 0">Il tuo nome<input id="tiNome" required autocomplete="name"></label><button class="btn pieno" style="width:100%">Sono il titolare: configura</button></form>
+      <p class="det">Accesso come ${esc(utente && utente.email)} · <button class="btn mini" data-azione="esci">Esci</button></p>`);
+    return box(`<h3>Accesso non attivo</h3><p class="sotto">Questo account (${esc(utente && utente.email)}) non è autorizzato: forse è stato rimosso o non ha ancora usato un invito.</p>
+      <form id="formCodice"><div class="riga" style="grid-template-columns:1fr"><label>Il tuo nome<input id="coNome" autocomplete="name"></label><label>Codice invito<input id="coCodice" required value="${esc(codiceInvito)}" style="text-transform:uppercase"></label></div>
+      <button class="btn pieno" style="width:100%">Usa invito</button></form><p><button class="btn" data-azione="esci" style="width:100%">Esci</button></p>`);
+  }
+  if (codiceInvito && !mostraAccesso) return box(`<h3>Benvenuto nello staff</h3><p class="sotto">Crea il tuo account per entrare nell'app di My Love Dolce Convivium.</p>
+    <form id="formRegistra"><div class="riga" style="grid-template-columns:1fr">
+    <label>Nome e cognome<input id="rgNome" required autocomplete="name"></label>
+    <label>Email<input id="rgEmail" type="email" required autocomplete="username"></label>
+    <label>Password (almeno 6 caratteri)<input id="rgPass" type="password" minlength="6" required autocomplete="new-password"></label></div>
+    <button class="btn pieno" style="width:100%">Crea account ed entra</button></form>
+    <p class="det">Codice invito: <code>${esc(codiceInvito)}</code> · <button class="btn mini" data-azione="hoAccount">Ho già un account</button></p>`);
+  return box(`<h3>Accedi</h3><p class="sotto">Entra con l'email e la password del tuo account.</p>
     <form id="formLogin"><div class="riga" style="grid-template-columns:1fr">
     <label>Email<input id="lgEmail" type="email" autocomplete="username" required></label>
     <label>Password<input id="lgPass" type="password" autocomplete="current-password" required></label></div>
-    <button class="btn pieno" style="width:100%">Entra</button></form></div>`;
+    <button class="btn pieno" style="width:100%">Entra</button></form>
+    <details style="margin-top:14px"><summary class="det" style="cursor:pointer">Hai ricevuto un invito?</summary>
+    <form id="formHoInvito" class="barra" style="margin-top:10px"><input class="cerca" id="hiCodice" placeholder="Codice invito" required style="text-transform:uppercase"><button class="btn">Continua</button></form></details>`);
 }
 
 /* ---------- Vista: nuovo ordine ---------- */
@@ -427,13 +527,14 @@ function vStats() {
 /* ---------- Vista: impostazioni ---------- */
 function vImp() {
   const pre = [...D.presets].sort((a, b) => (a.ord || 0) - (b.ord || 0));
-  return `<div class="titolo"><div><h1>Impostazioni</h1><p class="sotto">Solo per l'amministratore.</p></div></div>
+  return `<div class="titolo"><div><h1>Gestione</h1><p class="sotto">Solo per il titolare.</p></div></div>
   <section class="sez"><div class="titolo"><h2>Preselezioni</h2><button class="btn pieno" data-azione="nuovaPre">+ Nuova preselezione</button></div>
     <div class="plist">${pre.map((p, i) => `<div class="prow2"><span class="mini-img">${immagine(p)}</span><div><b>${esc(p.nome)}</b><div class="det">${esc(p.gruppo)} · ${Number(p.prezzo) > 0 ? euro(p.prezzo) + ' / ' + esc(unitaSing(p.unita)) : 'prezzo da impostare'}</div></div>
       <button class="btn mini" data-su="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button class="btn mini" data-giu="${i}" aria-label="Sposta giù" ${i < pre.length - 1 ? '' : 'disabled'}>↓</button>
       <button class="btn mini" data-modpre="${esc(p.id)}">Modifica</button></div>`).join('')}</div></section>
-  <section class="sez"><h2>PIN amministratore</h2><div class="blocco"><p class="det" style="margin-top:0">Chiesto quando qualcuno passa al ruolo Amministratore. Lascia vuoto per non usarlo.</p>
-    <div class="barra" style="margin:0"><input class="cerca" id="pinNuovo" inputmode="numeric" autocomplete="off" value="${esc(D.config.pin || '')}" placeholder="Nessun PIN"><button class="btn" data-azione="salvaPin">Salva PIN</button></div></div></section>
+  ${sezPersonale()}
+  ${CFG ? '' : `<section class="sez"><h2>PIN amministratore</h2><div class="blocco"><p class="det" style="margin-top:0">Chiesto quando qualcuno passa al ruolo Amministratore. Lascia vuoto per non usarlo.</p>
+    <div class="barra" style="margin:0"><input class="cerca" id="pinNuovo" inputmode="numeric" autocomplete="off" value="${esc(D.config.pin || '')}" placeholder="Nessun PIN"><button class="btn" data-azione="salvaPin">Salva PIN</button></div></div></section>`}
   <section class="sez"><h2>Sincronizzazione</h2><div class="blocco">${
     cloud ? `<p style="margin-top:0"><b>Attiva in tempo reale.</b> Progetto <code>${esc(CFG.projectId)}</code>, accesso come <code>${esc(utente && utente.email)}</code>.</p><button class="btn" data-azione="esci">Esci da questo dispositivo</button>`
     : CFG ? `<p style="margin-top:0">Configurazione presente ma non connessa${statoCloud === 'errore' ? ' (errore di caricamento: controlla internet)' : ''}.</p>`
@@ -443,6 +544,38 @@ function vImp() {
   }</div></section>
   <section class="sez"><h2>Backup</h2><div class="blocco"><p class="det" style="margin-top:0">Il backup contiene preselezioni, foto e tutti gli ordini. Conservalo al sicuro: ci sono nomi e telefoni dei clienti.</p>
     <div class="barra" style="margin:0"><button class="btn" data-azione="backup">Scarica backup</button><span class="btn file">Ripristina backup<input type="file" accept="application/json,.json" id="importa"></span></div></div></section>`;
+}
+
+function sezPersonale() {
+  if (!cloud) return `<section class="sez"><h2>Personale</h2><div class="blocco"><p style="margin:0">Gli inviti ai dipendenti funzionano quando è attiva la <b>sincronizzazione in tempo reale</b> (vedi sotto): ogni dipendente avrà il suo account, con il ruolo che scegli tu, e potrai toglierlo quando vuoi.</p></div></section>`;
+  const scad = t => new Date(t).toLocaleDateString('it-IT', {day: 'numeric', month: 'long'});
+  return `<section class="sez"><div class="titolo"><h2>Personale</h2><button class="btn pieno" data-azione="nuovoInvito">+ Invita un dipendente</button></div>
+    <div class="plist">${staff.map(p => `<div class="prow2"><div><b>${esc(p.nome)}</b>${p.uid === mioStaff.uid ? ' <span class="det">(tu)</span>' : ''}<div class="det">${esc(p.email)}</div></div>
+      ${p.uid === mioStaff.uid ? `<span class="det">${RUOLI[p.ruolo]}</span>` : `<select class="cerca" style="max-width:170px" data-ruolostaff="${esc(p.uid)}" aria-label="Ruolo di ${esc(p.nome)}">${Object.entries(RUOLI).map(([k, v]) => `<option value="${k}" ${p.ruolo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <button class="btn mini rosso" data-rimuovi="${esc(p.uid)}">Rimuovi</button>`}</div>`).join('')}</div>
+    ${inviti.length ? `<h3 style="font-size:15px;margin:18px 0 8px;color:var(--mute)">Inviti in attesa</h3><div class="plist">${inviti.map(i => `<div class="prow2"><div><b>${esc(i.nome || 'Invito')}</b> · ${RUOLI[i.ruolo]}<div class="det">${i.scade < Date.now() ? 'Scaduto' : 'Valido fino al ' + scad(i.scade)} · codice <code>${esc(i.codice)}</code></div></div>
+      <button class="btn mini" data-condividi="${esc(i.codice)}">Condividi</button><button class="btn mini rosso" data-annullainvito="${esc(i.codice)}">Annulla</button></div>`).join('')}</div>` : ''}
+    <p class="det">Quando rimuovi qualcuno, perde subito l'accesso su tutti i suoi dispositivi.</p></section>`;
+}
+function apriInvito() {
+  apri(`<h3>Invita un dipendente</h3><p class="sotto">Riceverà un link per creare il suo account. L'invito vale 7 giorni e si usa una volta sola.</p>
+    <div class="riga"><label>Nome (facoltativo)<input id="inNome" placeholder="es. Maria"></label>
+    <label>Ruolo<select id="inRuolo">${Object.entries(RUOLI).map(([k, v]) => `<option value="${k}" ${k === 'banco' ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    <div class="piede"><div><button class="btn pieno" data-azione="creaInvito">Crea invito</button><button class="btn" data-azione="chiudi">Annulla</button></div></div>`);
+}
+function mostraInvito(codice) {
+  const i = inviti.find(x => x.codice === codice) || {};
+  const link = linkInvito(codice);
+  const testo = `Ciao${i.nome ? ' ' + i.nome : ''}! Ecco il tuo invito per l'app di My Love Dolce Convivium: ${link}`;
+  apri(`<h3>Invito pronto</h3><p class="sotto">Mandalo al dipendente${i.ruolo ? ' (' + RUOLI[i.ruolo] + ')' : ''}. Il codice è <code>${esc(codice)}</code>.</p>
+    <label>Link di invito<input id="lnInvito" readonly value="${esc(link)}"></label>
+    <div class="piede"><div><a class="btn pieno" style="display:inline-flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(testo)}" target="_blank" rel="noopener">Invia su WhatsApp</a>
+    <button class="btn" data-copia="${esc(link)}">Copia link</button></div><button class="btn" data-azione="chiudi">Fatto</button></div>`);
+}
+function apriAccount() {
+  apri(`<h3>${esc(mioStaff ? mioStaff.nome : 'Account')}</h3><p class="sotto">${esc(utente ? utente.email : '')}${mioStaff ? ' · ' + RUOLI[mioStaff.ruolo] : ''}</p>
+    <p class="det">Il ruolo lo decide il titolare da Gestione → Personale.</p>
+    <div class="piede"><button class="btn rosso" data-azione="esci">Esci da questo dispositivo</button><button class="btn" data-azione="chiudi">Chiudi</button></div>`);
 }
 
 /* ---------- Foglio: ordine ---------- */
@@ -596,14 +729,29 @@ const azioni = {
     ricorda('mldc-fb', JSON.stringify({apiKey: c.apiKey, authDomain: c.authDomain, projectId: c.projectId, storageBucket: c.storageBucket, messagingSenderId: c.messagingSenderId, appId: c.appId}));
     location.reload();
   },
-  esci() { if (cloudApi) cloudApi.logout(); }
+  esci() { chiudi(); if (cloudApi) cloudApi.logout(); },
+  hoAccount() { mostraAccesso = true; render(); },
+  nuovoInvito: apriInvito,
+  async creaInvito(t) {
+    t.disabled = true;
+    try { const c = await cloud.creaInvito($('#inRuolo').value, $('#inNome').value.trim()); mostraInvito(c); }
+    catch (e) { t.disabled = false; toast(msgErr(e)); }
+  }
 };
 
 /* ---------- Eventi ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t || t.disabled) return;
   const d = t.dataset;
-  if (t.id === 'chipRuolo') return apriRuolo();
+  if (t.id === 'chipRuolo') return CFG ? (mioStaff ? apriAccount() : null) : apriRuolo();
+  if (d.condividi) return mostraInvito(d.condividi);
+  if (d.copia) { navigator.clipboard.writeText(d.copia).then(() => toast('Link copiato'), () => { $('#lnInvito').select(); toast('Seleziona e copia il link'); }); return; }
+  if (d.annullainvito) { cloud.annullaInvito(d.annullainvito).then(() => toast('Invito annullato'), e => toast(msgErr(e))); return; }
+  if (d.rimuovi) {
+    if (!t.dataset.sicuro) { t.dataset.sicuro = 1; t.textContent = 'Conferma rimozione'; return; }
+    const p = staff.find(x => x.uid === d.rimuovi);
+    cloud.rimuovi(d.rimuovi).then(() => toast(`${p ? p.nome : 'Dipendente'} rimosso: non può più entrare`), e => toast(msgErr(e))); return;
+  }
   if (d.vista) { vista = d.vista; ricorda('mldc-vista', vista); query = ''; render(); return scrollTo(0, 0); }
   if (d.ruolo) {
     if (d.ruolo === 'admin' && D.config.pin && ruolo !== 'admin') { $('#pinBox').style.display = 'block'; return $('#pinIn').focus(); }
@@ -662,6 +810,7 @@ document.addEventListener('change', async e => {
   if (E && el.dataset.ec !== undefined && el.dataset.k === 'voci') disegnaPreset();
   if (el.id === 'giornoProd') { giornoProd = el.value || oggi(); render(); }
   if (el.id === 'meseArch') { meseArch = el.value; render(); }
+  if (el.dataset.ruolostaff) cloud.cambiaRuolo(el.dataset.ruolostaff, el.value).then(() => toast('Ruolo aggiornato'), er => toast(msgErr(er)));
   if (el.dataset.foto && el.files[0]) {
     try {
       const url = await riduci(el.files[0], el.dataset.foto === 'ordine' ? 900 : 640, 0.72);
@@ -681,11 +830,19 @@ document.addEventListener('change', async e => {
     el.value = '';
   }
 });
-document.addEventListener('submit', e => {
-  if (e.target.id !== 'formLogin') return;
+document.addEventListener('submit', async e => {
+  const f = e.target, id = f.id;
+  if (!['formLogin', 'formRegistra', 'formTitolare', 'formCodice', 'formHoInvito'].includes(id)) return;
   e.preventDefault();
-  const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Accesso…';
-  cloudApi.login($('#lgEmail').value.trim(), $('#lgPass').value).catch(() => { toast('Email o password errate'); b.disabled = false; b.textContent = 'Entra'; });
+  if (id === 'formHoInvito') { codiceInvito = $('#hiCodice').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); mostraAccesso = false; return render(); }
+  const b = f.querySelector('button'), txt = b.textContent;
+  b.disabled = true; b.textContent = 'Attendi…';
+  try {
+    if (id === 'formLogin') await cloudApi.login($('#lgEmail').value.trim(), $('#lgPass').value);
+    if (id === 'formRegistra') await cloudApi.registra($('#rgNome').value.trim(), $('#rgEmail').value.trim(), $('#rgPass').value, codiceInvito);
+    if (id === 'formTitolare') await cloudApi.titolare($('#tiNome').value.trim());
+    if (id === 'formCodice') await cloudApi.usaInvito($('#coNome').value.trim(), $('#coCodice').value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  } catch (er) { toast(msgErr(er)); b.disabled = false; b.textContent = txt; }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#velo').classList.contains('on')) chiudi();

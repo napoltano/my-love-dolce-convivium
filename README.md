@@ -6,8 +6,9 @@ App interna per il banco e il laboratorio: ordini su prenotazione, preselezioni 
 
 - **Preselezioni con disegni o foto**: pulsanti rapidi (buffet con o senza torta, piccola e grande pasticceria, torta al kg, panettone, kit da 3, kit cesta…), ognuno con il suo disegno o una foto tua. Si creano da *Impostazioni* oppure da un ordine con "Salva come nuova preselezione".
 - **Ordini personalizzati**: cliente, ritiro, kg (o persone e pezzi), gusto scritto a mano, contenuti, scritta sulla torta, note, foto di riferimento, prezzo, acconto e stato.
+- **Personale con inviti**: il titolare invita ogni dipendente con un link (anche via WhatsApp) e sceglie il ruolo. Il dipendente crea il suo account da quel link. Il ruolo si cambia quando vuoi, e se un dipendente va via lo rimuovi: perde subito l'accesso su tutti i dispositivi.
 - **Ruoli**:
-  - **Amministratore**: può fare tutto, anche gestire preselezioni, PIN e backup.
+  - **Amministratore (titolare)**: può fare tutto, anche gestire prodotti, personale e backup.
   - **Banconista**: ordini e archivio.
   - **Pasticciere**: vede produzione e ordini senza prezzi né telefoni, e cambia solo lo stato.
 - **Produzione**: quantità totali e conteggio dei gusti per giorno.
@@ -32,19 +33,26 @@ App interna per il banco e il laboratorio: ordini su prenotazione, preselezioni 
 2. **Firestore Database** → *Crea database* → modalità produzione, zona `europe-west` (per esempio `eur3`).
 3. Nella scheda **Regole** di Firestore incolla il contenuto del file [`firestore.rules`](firestore.rules) e pubblica.
 4. **Authentication** → *Inizia* → attiva **Email/password**.
-5. In **Authentication → Utenti** crea un account per ogni persona o dispositivo (per esempio `banco@...` e `laboratorio@...`).
-6. Sempre in **Authentication → Impostazioni → Domini autorizzati** aggiungi `<tuo-utente>.github.io`.
-7. **Impostazioni progetto** (ingranaggio) → *Le tue app* → icona **Web `</>`** → registra l'app e copia il blocco `firebaseConfig`.
-8. Su GitHub apri `firebase-config.js`, premi la matita, sostituisci `null` con il blocco copiato e fai *Commit*.
+5. Sempre in **Authentication → Impostazioni → Domini autorizzati** aggiungi `napoltano.github.io`.
+6. **Impostazioni progetto** (ingranaggio) → *Le tue app* → icona **Web `</>`** → registra l'app e copia il blocco `firebaseConfig`.
+7. Su GitHub apri `firebase-config.js`, premi la matita, sostituisci `null` con il blocco copiato e fai *Commit*.
+8. In **Authentication → Utenti** crea **solo il tuo account** (titolare). Apri l'app, accedi e premi **"Sono il titolare: configura"**. Il primo account che si configura diventa amministratore, quindi fallo subito.
+
+### Invitare e gestire i dipendenti
+
+- **Invitare:** *Gestione → Personale → Invita un dipendente*, scegli il ruolo e manda il link (anche su WhatsApp). L'invito vale 7 giorni e si usa una volta sola.
+- **Iscrizione:** il dipendente apre il link, inserisce nome, email e password ed entra con il ruolo scelto da te.
+- **Ruoli:** li cambi dal menu accanto al nome della persona.
+- **Rimuovere:** con **Rimuovi** la persona perde subito l'accesso, anche sui dispositivi dove era già entrata. Se vuoi, puoi cancellare anche il suo login da *Authentication → Utenti*, ma non serve per bloccarla.
 
 Da quel momento ogni dispositivo che apre l'app chiede di accedere e lavora sugli stessi dati. Al primo accesso le preselezioni e gli ordini già presenti sul dispositivo vengono caricati nel cloud.
 
-La configurazione di Firebase non è segreta: protegge i dati il login, insieme alle regole del punto 3.
+La configurazione di Firebase non è segreta: i dati sono protetti dal login e dalle regole del punto 3. Le regole controllano anche i ruoli: il pasticciere può solo cambiare lo stato degli ordini, nessuno può darsi un ruolo da solo e solo il titolare gestisce prodotti, personale e inviti.
 
 ## Note
 
 - Le foto vengono ridotte automaticamente prima di essere salvate.
-- **Il PIN amministratore** serve a evitare cambi di ruolo per sbaglio. La vera protezione è il login di Firebase.
+- **Il PIN amministratore** esiste solo nella modalità locale. Con Firebase i ruoli sono legati agli account.
 - **Privacy:** l'app contiene nomi e numeri di telefono dei clienti. Usa password robuste e conserva i backup al sicuro.
 - **Aggiornamenti:** quando modifichi `app.js` o `firebase-config.js`, aumenta il numero `?v=` nei due `<script>` in fondo a `index.html`, così tutti i dispositivi scaricano la versione nuova.
 - **File del progetto:**

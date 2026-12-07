@@ -1,9 +1,82 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Solo il personale con un account (creato dall'amministratore) può leggere e scrivere.
-    match /presets/{id} { allow read, write: if request.auth != null; }
-    match /ordini/{id}  { allow read, write: if request.auth != null; }
-    match /config/{id}  { allow read, write: if request.auth != null; }
+
+    function signedIn() { return request.auth != null; }
+    function staffPath(uid) { return /databases/$(database)/documents/staff/$(uid); }
+    function me() { return get(staffPath(request.auth.uid)).data; }
+    // Dipendente attivo: ha una scheda in "staff". Se il titolare lo rimuove, perde subito ogni accesso.
+    function isStaff() { return signedIn() && exists(staffPath(request.auth.uid)) && me().attivo == true; }
+    function role() { return me().ruolo; }
+    function isAdmin() { return isStaff() && role() == 'admin'; }
+    function validRole(r) { return r in ['admin', 'banco', 'lab']; }
+
+    // Invito valido: esiste, non usato, non scaduto, e nello stesso salvataggio viene segnato come usato da chi si iscrive.
+    function inviteOk(code, uid) {
+      let path = /databases/$(database)/documents/inviti/$(code);
+      let inv = get(path).data;
+      return inv.usatoDa == null
+        && inv.scade > request.time.toMillis()
+        && request.resource.data.ruolo == inv.ruolo
+        && getAfter(path).data.usatoDa == uid;
+    }
+
+    // Primo avvio: il primo account che si configura diventa titolare (amministratore).
+    match /config/setup {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/config/setup)
+        && request.resource.data.proprietario == request.auth.uid
+        && getAfter(staffPath(request.auth.uid)).data.ruolo == 'admin';
+      allow update, delete: if false;
+    }
+    match /config/{id} {
+      allow read: if isStaff();
+      allow write: if isAdmin() && id != 'setup';
+    }
+
+    match /staff/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.attivo == true
+        && validRole(request.resource.data.ruolo)
+        && (
+          (request.resource.data.ruolo == 'admin'
+            && !exists(/databases/$(database)/documents/config/setup)
+            && getAfter(/databases/$(database)/documents/config/setup).data.proprietario == uid)
+          || inviteOk(request.resource.data.invito, uid)
+        );
+      // Il titolare cambia il ruolo degli altri; nessuno può cambiare il proprio.
+      allow update: if isAdmin() && request.auth.uid != uid
+        && validRole(request.resource.data.ruolo)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ruolo', 'nome', 'attivo']);
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    match /inviti/{code} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validRole(request.resource.data.ruolo) && request.resource.data.usatoDa == null;
+      allow delete: if isAdmin();
+      allow update: if signedIn()
+        && resource.data.usatoDa == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usatoDa', 'usatoIl'])
+        && request.resource.data.usatoDa == request.auth.uid
+        && existsAfter(staffPath(request.auth.uid));
+    }
+
+    // Prodotti e preselezioni: tutti li vedono, solo il titolare li modifica.
+    match /presets/{id} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+
+    // Ordini: banco e titolare li gestiscono; il pasticciere può solo cambiarne lo stato.
+    match /ordini/{id} {
+      allow read: if isStaff();
+      allow create, delete: if isStaff() && role() in ['admin', 'banco'];
+      allow update: if isStaff() && (role() in ['admin', 'banco']
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato']));
+    }
   }
 }
