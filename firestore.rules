@@ -10,6 +10,7 @@ service cloud.firestore {
     function role() { return me().ruolo; }
     function isAdmin() { return isStaff() && role() == 'admin'; }
     function validRole(r) { return r in ['admin', 'banco', 'lab']; }
+    function isOwner(uid) { return get(/databases/$(database)/documents/config/setup).data.proprietario == uid; }
 
     // Invito valido: esiste, non usato, non scaduto, e nello stesso salvataggio viene segnato come usato da chi si iscrive.
     function inviteOk(code, uid) {
@@ -46,11 +47,12 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/config/setup).data.proprietario == uid)
           || inviteOk(request.resource.data.invito, uid)
         );
-      // Il titolare cambia il ruolo degli altri; nessuno può cambiare il proprio.
-      allow update: if isAdmin() && request.auth.uid != uid
+      // Gli amministratori cambiano il ruolo degli altri; nessuno può cambiare il proprio,
+      // e nessuno può togliere o declassare il titolare.
+      allow update: if isAdmin() && request.auth.uid != uid && !isOwner(uid)
         && validRole(request.resource.data.ruolo)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ruolo', 'nome', 'attivo']);
-      allow delete: if isAdmin() && request.auth.uid != uid;
+      allow delete: if isAdmin() && request.auth.uid != uid && !isOwner(uid);
     }
 
     match /inviti/{code} {

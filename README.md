@@ -40,7 +40,7 @@ App interna per il banco e il laboratorio: ordini su prenotazione, preselezioni 
 
 ### Invitare e gestire i dipendenti
 
-- **Invitare:** *Gestione → Personale → Invita un dipendente*, scegli il ruolo e manda il link (anche su WhatsApp). L'invito vale 7 giorni e si usa una volta sola.
+- **Invitare:** in *Gestione → Personale* (o dal menu col tuo nome in alto) tocca il ruolo — Amministratore, Banconista o Pasticciere — e manda il link su WhatsApp. Anche gli altri amministratori possono invitare, ma nessuno può rimuovere o declassare il titolare. L'invito vale 7 giorni e si usa una volta sola.
 - **Iscrizione:** il dipendente apre il link, inserisce nome, email e password ed entra con il ruolo scelto da te.
 - **Ruoli:** li cambi dal menu accanto al nome della persona.
 - **Rimuovere:** con **Rimuovi** la persona perde subito l'accesso, anche sui dispositivi dove era già entrata. Se vuoi, puoi cancellare anche il suo login da *Authentication → Utenti*, ma non serve per bloccarla.

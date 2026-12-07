@@ -127,7 +127,7 @@ function mettiConfig(c) {
 }
 
 /* ---------- Tempo reale (Firebase) con account e inviti ---------- */
-let mioStaff = null, staff = [], inviti = [], setupFatto = true, mostraAccesso = false;
+let proprietario = null, mioStaff = null, staff = [], inviti = [], setupFatto = true, mostraAccesso = false;
 let codiceInvito = (new URLSearchParams(location.search).get('invito') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const genCodice = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint32Array(10)); return [...r].map(n => A[n % A.length]).join(''); };
 const linkInvito = c => location.origin + location.pathname + '?invito=' + c;
@@ -244,7 +244,8 @@ async function avviaCloud(cfg) {
           stop(gest); gestRuolo = ruolo;
           if (ruolo === 'admin') gest.push(
             ascolta(err => F.onSnapshot(F.collection(fs, 'staff'), x => { staff = x.docs.map(d => d.data()).sort((a, b) => (a.nome || '').localeCompare(b.nome || '')); render(); }, err)),
-            ascolta(err => F.onSnapshot(F.collection(fs, 'inviti'), x => { inviti = x.docs.map(d => d.data()).filter(i => !i.usatoDa).sort((a, b) => b.creato - a.creato); render(); }, err))
+            ascolta(err => F.onSnapshot(ref('config', 'setup'), x => { proprietario = x.exists() ? x.data().proprietario : null; render(); }, err)),
+          ascolta(err => F.onSnapshot(F.collection(fs, 'inviti'), x => { inviti = x.docs.map(d => d.data()).filter(i => !i.usatoDa).sort((a, b) => b.creato - a.creato); render(); }, err))
           );
         }
         render();
@@ -275,7 +276,7 @@ function riduci(file, max, q) {
 /* ---------- Interfaccia generale ---------- */
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2800); }
 function apri(html) { $('#foglio').innerHTML = html; $('#velo').classList.add('on'); $('#foglio').scrollTop = 0; }
-function chiudi() { $('#velo').classList.remove('on'); $('#foglio').innerHTML = ''; W = null; E = null; }
+function chiudi() { $('#velo').classList.remove('on'); $('#foglio').innerHTML = ''; W = null; E = null; confermaAdmin = false; }
 const puo = {
   ordinare: () => ruolo !== 'lab',
   soldi: () => ruolo !== 'lab',
@@ -534,12 +535,12 @@ function vStats() {
 /* ---------- Vista: impostazioni ---------- */
 function vImp() {
   const pre = [...D.presets].sort((a, b) => (a.ord || 0) - (b.ord || 0));
-  return `<div class="titolo"><div><h1>Gestione</h1><p class="sotto">Solo per il titolare.</p></div></div>
+  return `<div class="titolo"><div><h1>Gestione</h1><p class="sotto">Solo per gli amministratori.</p></div></div>
+  ${sezPersonale()}
   <section class="sez"><div class="titolo"><h2>Preselezioni</h2><button class="btn pieno" data-azione="nuovaPre">+ Nuova preselezione</button></div>
     <div class="plist">${pre.map((p, i) => `<div class="prow2"><span class="mini-img">${immagine(p)}</span><div><b>${esc(p.nome)}</b><div class="det">${esc(p.gruppo)} · ${Number(p.prezzo) > 0 ? euro(p.prezzo) + ' / ' + esc(unitaSing(p.unita)) : 'prezzo da impostare'}</div></div>
       <button class="btn mini" data-su="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button class="btn mini" data-giu="${i}" aria-label="Sposta giù" ${i < pre.length - 1 ? '' : 'disabled'}>↓</button>
       <button class="btn mini" data-modpre="${esc(p.id)}">Modifica</button></div>`).join('')}</div></section>
-  ${sezPersonale()}
   ${CFG ? '' : `<section class="sez"><h2>PIN amministratore</h2><div class="blocco"><p class="det" style="margin-top:0">Chiesto quando qualcuno passa al ruolo Amministratore. Lascia vuoto per non usarlo.</p>
     <div class="barra" style="margin:0"><input class="cerca" id="pinNuovo" inputmode="numeric" autocomplete="off" value="${esc(D.config.pin || '')}" placeholder="Nessun PIN"><button class="btn" data-azione="salvaPin">Salva PIN</button></div></div></section>`}
   <section class="sez"><h2>Sincronizzazione</h2><div class="blocco">${
@@ -553,35 +554,46 @@ function vImp() {
     <div class="barra" style="margin:0"><button class="btn" data-azione="backup">Scarica backup</button><span class="btn file">Ripristina backup<input type="file" accept="application/json,.json" id="importa"></span></div></div></section>`;
 }
 
+const bottoniInvito = () => `<div class="inv-rapidi">${Object.entries(RUOLI).map(([k, v]) => `<button class="btn ${k === 'admin' ? '' : 'pieno'}" data-invita="${k}">+ ${v}</button>`).join('')}</div>`;
 function sezPersonale() {
-  if (!cloud) return `<section class="sez"><h2>Personale</h2><div class="blocco"><p style="margin:0">Gli inviti ai dipendenti funzionano quando è attiva la <b>sincronizzazione in tempo reale</b> (vedi sotto): ogni dipendente avrà il suo account, con il ruolo che scegli tu, e potrai toglierlo quando vuoi.</p></div></section>`;
+  if (!cloud) return `<section class="sez"><h2>Personale</h2><div class="blocco"><p style="margin:0">Gli inviti funzionano quando è attiva la <b>sincronizzazione in tempo reale</b>.</p></div></section>`;
   const scad = t => new Date(t).toLocaleDateString('it-IT', {day: 'numeric', month: 'long'});
-  return `<section class="sez"><div class="titolo"><h2>Personale</h2><button class="btn pieno" data-azione="nuovoInvito">+ Invita un dipendente</button></div>
-    <div class="plist">${staff.map(p => `<div class="prow2"><div><b>${esc(p.nome)}</b>${p.uid === mioStaff.uid ? ' <span class="det">(tu)</span>' : ''}<div class="det">${esc(p.email)}</div></div>
-      ${p.uid === mioStaff.uid ? `<span class="det">${RUOLI[p.ruolo]}</span>` : `<select class="cerca" style="max-width:170px" data-ruolostaff="${esc(p.uid)}" aria-label="Ruolo di ${esc(p.nome)}">${Object.entries(RUOLI).map(([k, v]) => `<option value="${k}" ${p.ruolo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <button class="btn mini rosso" data-rimuovi="${esc(p.uid)}">Rimuovi</button>`}</div>`).join('')}</div>
+  const blocca = p => p.uid === mioStaff.uid || p.uid === proprietario;
+  return `<section class="sez" style="margin-top:8px"><h2>Personale</h2>
+    <div class="blocco"><h3 style="margin:0 0 4px">Crea un link di invito</h3><p class="det" style="margin:0 0 12px">Tocca il ruolo: il link è pronto subito da mandare su WhatsApp.</p>${bottoniInvito()}</div>
     ${inviti.length ? `<h3 style="font-size:15px;margin:18px 0 8px;color:var(--mute)">Inviti in attesa</h3><div class="plist">${inviti.map(i => `<div class="prow2"><div><b>${esc(i.nome || 'Invito')}</b> · ${RUOLI[i.ruolo]}<div class="det">${i.scade < Date.now() ? 'Scaduto' : 'Valido fino al ' + scad(i.scade)} · codice <code>${esc(i.codice)}</code></div></div>
       <button class="btn mini" data-condividi="${esc(i.codice)}">Condividi</button><button class="btn mini rosso" data-annullainvito="${esc(i.codice)}">Annulla</button></div>`).join('')}</div>` : ''}
-    <p class="det">Quando rimuovi qualcuno, perde subito l'accesso su tutti i suoi dispositivi.</p></section>`;
+    <h3 style="font-size:15px;margin:18px 0 8px;color:var(--mute)">Chi ha accesso</h3>
+    <div class="plist">${staff.map(p => `<div class="prow2"><div><b>${esc(p.nome)}</b>${p.uid === proprietario ? ' <span class="det">(titolare)</span>' : ''}${p.uid === mioStaff.uid ? ' <span class="det">(tu)</span>' : ''}<div class="det">${esc(p.email)}</div></div>
+      ${blocca(p) ? `<span class="det">${RUOLI[p.ruolo]}</span>` : `<select class="cerca" style="max-width:170px" data-ruolostaff="${esc(p.uid)}" aria-label="Ruolo di ${esc(p.nome)}">${Object.entries(RUOLI).map(([k, v]) => `<option value="${k}" ${p.ruolo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <button class="btn mini rosso" data-rimuovi="${esc(p.uid)}">Rimuovi</button>`}</div>`).join('')}</div>
+    <p class="det">Quando rimuovi qualcuno perde subito l'accesso su tutti i suoi dispositivi. Il titolare non può essere rimosso da nessuno.</p></section>`;
 }
-function apriInvito() {
-  apri(`<h3>Invita un dipendente</h3><p class="sotto">Riceverà un link per creare il suo account. L'invito vale 7 giorni e si usa una volta sola.</p>
-    <div class="riga"><label>Nome (facoltativo)<input id="inNome" placeholder="es. Maria"></label>
-    <label>Ruolo<select id="inRuolo">${Object.entries(RUOLI).map(([k, v]) => `<option value="${k}" ${k === 'banco' ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
-    <div class="piede"><div><button class="btn pieno" data-azione="creaInvito">Crea invito</button><button class="btn" data-azione="chiudi">Annulla</button></div></div>`);
+async function creaInvito(ruoloInv, nome) {
+  if (ruoloInv === 'admin' && !confermaAdmin) {
+    confermaAdmin = true;
+    return apri(`<h3>Invitare un amministratore?</h3><p class="sotto">Un amministratore vede incassi e andamenti, modifica prodotti e prezzi, e può invitare o rimuovere altre persone (ma non il titolare).</p>
+      <label>Nome (facoltativo)<input id="inNome" placeholder="es. Giulia"></label>
+      <div class="piede"><div><button class="btn pieno" data-invita="admin">Sì, crea il link</button><button class="btn" data-azione="chiudi">Annulla</button></div></div>`);
+  }
+  confermaAdmin = false;
+  try { const c = await cloud.creaInvito(ruoloInv, nome || ''); mostraInvito(c, ruoloInv, nome); }
+  catch (e) { toast(msgErr(e)); }
 }
-function mostraInvito(codice) {
-  const i = inviti.find(x => x.codice === codice) || {};
+let confermaAdmin = false;
+function mostraInvito(codice, ruoloInv, nome) {
+  const i = inviti.find(x => x.codice === codice) || {ruolo: ruoloInv, nome};
   const link = linkInvito(codice);
-  const testo = `Ciao${i.nome ? ' ' + i.nome : ''}! Ecco il tuo invito per l'app di My Love Dolce Convivium: ${link}`;
-  apri(`<h3>Invito pronto</h3><p class="sotto">Mandalo al dipendente${i.ruolo ? ' (' + RUOLI[i.ruolo] + ')' : ''}. Il codice è <code>${esc(codice)}</code>.</p>
-    <label>Link di invito<input id="lnInvito" readonly value="${esc(link)}"></label>
+  const testo = `Ciao${i.nome ? ' ' + i.nome : ''}! Ecco il tuo invito come ${RUOLI[i.ruolo] || 'collaboratore'} per l'app di My Love Dolce Convivium. Apri il link e crea il tuo account: ${link}`;
+  apri(`<h3>Link di invito pronto</h3><p class="sotto">Ruolo: <b>${RUOLI[i.ruolo] || ''}</b>. Vale 7 giorni e si usa una volta sola.</p>
+    <label>Link<input id="lnInvito" readonly value="${esc(link)}"></label>
     <div class="piede"><div><a class="btn pieno" style="display:inline-flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(testo)}" target="_blank" rel="noopener">Invia su WhatsApp</a>
     <button class="btn" data-copia="${esc(link)}">Copia link</button></div><button class="btn" data-azione="chiudi">Fatto</button></div>`);
 }
 function apriAccount() {
+  const adm = mioStaff && mioStaff.ruolo === 'admin';
   apri(`<h3>${esc(mioStaff ? mioStaff.nome : 'Account')}</h3><p class="sotto">${esc(utente ? utente.email : '')}${mioStaff ? ' · ' + RUOLI[mioStaff.ruolo] : ''}</p>
-    <p class="det">Il ruolo lo decide il titolare da Gestione → Personale.</p>
+    ${adm ? `<div class="blocco" style="margin-top:14px"><h3 style="margin:0 0 10px">Invita qualcuno</h3>${bottoniInvito()}</div>` : '<p class="det">Il ruolo lo decide un amministratore da Gestione → Personale.</p>'}
     <div class="piede"><button class="btn rosso" data-azione="esci">Esci da questo dispositivo</button><button class="btn" data-azione="chiudi">Chiudi</button></div>`);
 }
 
@@ -738,12 +750,7 @@ const azioni = {
   },
   esci() { chiudi(); if (cloudApi) cloudApi.logout(); },
   hoAccount() { mostraAccesso = true; render(); },
-  nuovoInvito: apriInvito,
-  async creaInvito(t) {
-    t.disabled = true;
-    try { const c = await cloud.creaInvito($('#inRuolo').value, $('#inNome').value.trim()); mostraInvito(c); }
-    catch (e) { t.disabled = false; toast(msgErr(e)); }
-  }
+  chiudiInvito() { chiudi(); }
 };
 
 /* ---------- Eventi ---------- */
@@ -751,6 +758,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t || t.disabled) return;
   const d = t.dataset;
   if (t.id === 'chipRuolo') return CFG ? (mioStaff ? apriAccount() : null) : apriRuolo();
+  if (d.invita) { const n = $('#inNome'); t.disabled = true; return creaInvito(d.invita, n ? n.value.trim() : ''); }
   if (d.condividi) return mostraInvito(d.condividi);
   if (d.copia) { navigator.clipboard.writeText(d.copia).then(() => toast('Link copiato'), () => { $('#lnInvito').select(); toast('Seleziona e copia il link'); }); return; }
   if (d.annullainvito) { cloud.annullaInvito(d.annullainvito).then(() => toast('Invito annullato'), e => toast(msgErr(e))); return; }
