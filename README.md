@@ -46,6 +46,7 @@ La configurazione di Firebase non è segreta: protegge i dati il login, insieme 
 - Le foto vengono ridotte automaticamente prima di essere salvate.
 - **Il PIN amministratore** serve a evitare cambi di ruolo per sbaglio. La vera protezione è il login di Firebase.
 - **Privacy:** l'app contiene nomi e numeri di telefono dei clienti. Usa password robuste e conserva i backup al sicuro.
+- **Aggiornamenti:** quando modifichi `app.js` o `firebase-config.js`, aumenta il numero `?v=` nei due `<script>` in fondo a `index.html`, così tutti i dispositivi scaricano la versione nuova.
 - **File del progetto:**
   - `index.html`: aspetto dell'app.
   - `app.js`: funzionamento.
