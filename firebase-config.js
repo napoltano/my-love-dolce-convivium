@@ -1,14 +1,10 @@
-// Configurazione per la sincronizzazione in tempo reale.
-// Finché resta null, l'app salva i dati solo sul dispositivo che stai usando.
-// Per attivarla segui il README (sezione "Tempo reale") e sostituisci null
-// con il blocco firebaseConfig che ti dà Firebase, per esempio:
-//
-// window.FIREBASE_CONFIG = {
-//   apiKey: "AIza...",
-//   authDomain: "my-love-dolce-convivium.firebaseapp.com",
-//   projectId: "my-love-dolce-convivium",
-//   storageBucket: "my-love-dolce-convivium.appspot.com",
-//   messagingSenderId: "1234567890",
-//   appId: "1:1234567890:web:abcdef"
-// };
-window.FIREBASE_CONFIG = null;
+// Configurazione per la sincronizzazione in tempo reale (progetto Firebase my-love-dolce-convivium).
+// Non è una password: i dati sono protetti dal login e dalle regole in firestore.rules.
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBAoyolFRJszTTqmlvxuIRfC-X_rHMjc3A",
+  authDomain: "my-love-dolce-convivium.firebaseapp.com",
+  projectId: "my-love-dolce-convivium",
+  storageBucket: "my-love-dolce-convivium.firebasestorage.app",
+  messagingSenderId: "46383963830",
+  appId: "1:46383963830:web:c2cf8aa14a144474785017"
+};
