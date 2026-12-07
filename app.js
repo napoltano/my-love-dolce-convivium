@@ -189,6 +189,7 @@ async function avviaCloud(cfg) {
     }
     cloudApi = {
       login: (e, p) => U.signInWithEmailAndPassword(auth, e, p),
+      crea: (e, p) => U.createUserWithEmailAndPassword(auth, e, p),
       logout: () => U.signOut(auth),
       set: (t, o) => F.setDoc(ref(t, o.id), clona(o)),
       del: (t, id) => F.deleteDoc(ref(t, id)),
@@ -319,7 +320,13 @@ function vistaLogin() {
     <label>Email<input id="lgEmail" type="email" autocomplete="username" required></label>
     <label>Password<input id="lgPass" type="password" autocomplete="current-password" required></label></div>
     <button class="btn pieno" style="width:100%">Entra</button></form>
-    <details style="margin-top:14px"><summary class="det" style="cursor:pointer">Hai ricevuto un invito?</summary>
+    <details style="margin-top:14px"><summary class="det" style="cursor:pointer">Sei il titolare e non hai ancora un account?</summary>
+    <form id="formNuovo" style="margin-top:10px"><div class="riga" style="grid-template-columns:1fr">
+    <label>Email<input id="nuEmail" type="email" required autocomplete="username"></label>
+    <label>Scegli una password (almeno 6 caratteri)<input id="nuPass" type="password" minlength="6" required autocomplete="new-password"></label></div>
+    <button class="btn" style="width:100%">Crea il mio account</button>
+    <p class="det">I dipendenti non si iscrivono da qui: entrano con il link di invito che mandi tu.</p></form></details>
+    <details style="margin-top:8px"><summary class="det" style="cursor:pointer">Hai ricevuto un invito?</summary>
     <form id="formHoInvito" class="barra" style="margin-top:10px"><input class="cerca" id="hiCodice" placeholder="Codice invito" required style="text-transform:uppercase"><button class="btn">Continua</button></form></details>`);
 }
 
@@ -832,13 +839,14 @@ document.addEventListener('change', async e => {
 });
 document.addEventListener('submit', async e => {
   const f = e.target, id = f.id;
-  if (!['formLogin', 'formRegistra', 'formTitolare', 'formCodice', 'formHoInvito'].includes(id)) return;
+  if (!['formLogin', 'formRegistra', 'formTitolare', 'formCodice', 'formHoInvito', 'formNuovo'].includes(id)) return;
   e.preventDefault();
   if (id === 'formHoInvito') { codiceInvito = $('#hiCodice').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); mostraAccesso = false; return render(); }
   const b = f.querySelector('button'), txt = b.textContent;
   b.disabled = true; b.textContent = 'Attendi…';
   try {
     if (id === 'formLogin') await cloudApi.login($('#lgEmail').value.trim(), $('#lgPass').value);
+    if (id === 'formNuovo') await cloudApi.crea($('#nuEmail').value.trim(), $('#nuPass').value);
     if (id === 'formRegistra') await cloudApi.registra($('#rgNome').value.trim(), $('#rgEmail').value.trim(), $('#rgPass').value, codiceInvito);
     if (id === 'formTitolare') await cloudApi.titolare($('#tiNome').value.trim());
     if (id === 'formCodice') await cloudApi.usaInvito($('#coNome').value.trim(), $('#coCodice').value.toUpperCase().replace(/[^A-Z0-9]/g, ''));

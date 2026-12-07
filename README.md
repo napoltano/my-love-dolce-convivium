@@ -36,7 +36,7 @@ App interna per il banco e il laboratorio: ordini su prenotazione, preselezioni 
 5. Sempre in **Authentication → Impostazioni → Domini autorizzati** aggiungi `napoltano.github.io`.
 6. **Impostazioni progetto** (ingranaggio) → *Le tue app* → icona **Web `</>`** → registra l'app e copia il blocco `firebaseConfig`.
 7. Su GitHub apri `firebase-config.js`, premi la matita, sostituisci `null` con il blocco copiato e fai *Commit*.
-8. In **Authentication → Utenti** crea **solo il tuo account** (titolare). Apri l'app, accedi e premi **"Sono il titolare: configura"**. Il primo account che si configura diventa amministratore, quindi fallo subito.
+8. Apri l'app e scegli **"Sei il titolare e non hai ancora un account?"**: crea il tuo account e premi **"Sono il titolare: configura"**. Il primo account che si configura diventa amministratore, quindi fallo subito. Chi crea un account senza invito non vede nulla.
 
 ### Invitare e gestire i dipendenti
 
