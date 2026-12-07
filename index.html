@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>My Love Dolce Convivium · Ordini</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Parisienne&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<style>
+/* Stile pulito: bianco, un solo rosa come accento, tanto spazio. Una vista alla volta. */
+:root{color-scheme:light;--bg:#fff;--soft:#faf6f8;--ink:#2e1d25;--mute:#86707b;--rosa:#d6336c;--rosa-sc:#b0224f;--rosa-ch:#fdeef3;--line:#eee3e8;--r:16px}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3,h4{line-height:1.15;margin:0}
+:focus-visible{outline:3px solid var(--rosa);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Testata */
+.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:max(10px,env(safe-area-inset-top)) max(4vw,16px) 10px}
+.top-in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.logo{display:flex;align-items:baseline;gap:8px}
+.logo b{font:400 34px/1 Parisienne,cursive;color:var(--rosa)}
+.logo span{font-weight:600;color:var(--mute);font-size:14px;white-space:nowrap}
+.logo b{white-space:nowrap}
+@media(max-width:520px){.logo{flex-direction:column;gap:0}.logo b{font-size:30px}.logo span{font-size:12px}}
+.chip-ruolo{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:8px}
+.punto{width:9px;height:9px;border-radius:50%;background:#c9b8c0;flex:none}.punto.ok{background:#2f9e6a}.punto.off{background:#e0a000}
+
+/* Navigazione */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.nav button{flex:1;max-width:150px;min-height:56px;border:0;background:none;border-radius:12px;font-size:13px;font-weight:700;color:var(--mute);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav button[aria-current=true]{color:var(--rosa);background:var(--rosa-ch)}
+@media(min-width:800px){body{padding-bottom:0}.nav{position:sticky;top:61px;bottom:auto;border:0;border-bottom:1px solid var(--line)}.nav button{flex-direction:row;min-height:44px;font-size:15px;gap:8px;max-width:170px}}
+
+main{max-width:1100px;margin:0 auto;padding:22px max(4vw,16px) 40px}
+.titolo{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.titolo h1{font-size:26px;font-weight:800}
+.sotto{color:var(--mute);font-size:14px;margin:4px 0 0}
+
+/* Bottoni e campi */
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:700;cursor:pointer}
+.btn.pieno{background:var(--rosa);border-color:var(--rosa);color:#fff}
+.btn.rosso{color:#b42318;border-color:#f3c7c2}
+.btn.mini{min-height:36px;padding:0 12px;font-size:14px}
+.cerca{width:100%;max-width:320px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 14px;font-size:16px}
+.seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:none;font-weight:700;cursor:pointer;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--rosa-ch);color:var(--rosa-sc)}
+.barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+label{display:block;font-size:14px;font-weight:700}
+label input,label select,label textarea{display:block;width:100%;margin-top:5px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:9px 12px;font-size:16px;font-weight:400}
+textarea{min-height:72px;resize:vertical}
+
+/* Pulsanti rapidi */
+.gruppo+.gruppo{margin-top:26px}
+.gruppo h2{font-size:15px;font-weight:800;color:var(--mute);margin-bottom:10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{display:flex;flex-direction:column;border:1px solid var(--line);background:#fff;border-radius:var(--r);overflow:hidden;cursor:pointer;text-align:left;padding:0;transition:border-color .15s,transform .15s}
+.tile:hover{border-color:var(--rosa)}
+.tile:active{transform:scale(.98)}
+.tile .img{aspect-ratio:4/3;background:var(--rosa-ch);display:grid;place-items:center;font:400 44px Parisienne,cursive;color:var(--rosa)}
+.tile .img img{width:100%;height:100%;object-fit:cover;display:block}
+@media(max-width:520px){.tile .img{aspect-ratio:3/2}}
+.tile .tx{padding:10px 12px 12px}
+.tile b{display:block;font-size:16px;line-height:1.25}
+.tile small{color:var(--mute);font-size:13px}
+
+/* Liste ordini */
+.ord{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:14px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.ord.fatto{opacity:.55}
+.ora{font-size:22px;font-weight:800;line-height:1.1;white-space:nowrap}
+.ora small{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-top:3px}
+.corpo{background:none;border:0;padding:0;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:flex-start}
+.thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
+.corpo b{font-size:16px}
+.det{color:var(--mute);font-size:14px}
+.scr{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:8px;background:var(--rosa-ch);color:var(--rosa-sc);font-weight:700;font-size:14px}
+.dx{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.soldi{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}
+.stato{min-height:34px;padding:0 12px;border-radius:999px;border:0;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
+.s0{background:var(--rosa-ch);color:var(--rosa-sc)}.s1{background:#fff3d1;color:#7a5200}.s2{background:#ddf3e7;color:#1c6644}.s3{background:#f0ebee;color:var(--mute)}
+.vuoto{padding:32px 20px;text-align:center;color:var(--mute);background:#fff;border:1px dashed var(--line);border-radius:var(--r)}
+.blocco{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.blocco h3{font-size:18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.blocco h3 span{color:var(--rosa-sc);font-size:16px}
+.conta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.conta span{font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--soft)}
+.prow{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.prow .t{font-weight:800}
+.mese{font-size:14px;font-weight:800;color:var(--mute);margin:22px 0 8px}
+.tot{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.tot div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.tot b{display:block;font-size:20px}
+.tot span{font-size:13px;color:var(--mute)}
+@media(max-width:600px){.ord{grid-template-columns:58px minmax(0,1fr);padding:12px}.ord .dx{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center}.ora{font-size:19px}.prow{grid-template-columns:46px minmax(0,1fr)}.prow .stato{grid-column:2;justify-self:start}}
+
+/* Impostazioni */
+.plist{display:grid;gap:10px}
+.prow2{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.prow2 .mini-img{width:54px;height:54px;border-radius:10px;background:var(--rosa-ch);display:grid;place-items:center;font:400 28px Parisienne,cursive;color:var(--rosa);overflow:hidden;flex:none}
+.prow2 .mini-img img{width:100%;height:100%;object-fit:cover}
+.prow2 div{flex:1}
+.sez{margin-top:28px}
+.sez h2{font-size:18px;margin-bottom:10px}
+
+/* Foglio */
+.velo{position:fixed;inset:0;background:rgb(46 29 37/.4);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.velo.on{display:flex}
+.foglio{background:#fff;width:min(680px,100%);max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px max(4vw,18px) calc(24px + env(safe-area-inset-bottom))}
+@media(min-width:760px){.velo{align-items:center}.foglio{border-radius:20px}}
+.foglio h3{font-size:24px}
+.riga{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:14px 0}
+.campo{margin:18px 0}
+.campo h4{font-size:14px;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:600}
+.chip[aria-pressed=true]{background:var(--rosa);border-color:var(--rosa);color:#fff}
+.agg{display:flex;gap:8px;margin-top:8px}.agg input{flex:1;min-height:40px;border-radius:999px;border:1px dashed var(--line);background:#fff;padding:0 14px;font-size:16px}
+.foto{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.foto img{width:110px;height:110px;object-fit:cover;border-radius:12px}
+.foto .ph{width:110px;height:110px;border-radius:12px;border:1px dashed var(--line);display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.piede{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:22px}
+.piede div{display:flex;gap:10px;flex-wrap:wrap}
+.vista dt{font-size:13px;font-weight:700;color:var(--mute);margin-top:10px}.vista dd{margin:0;font-size:17px}
+.vista img{width:100%;max-height:320px;object-fit:cover;border-radius:12px;margin-top:6px}
+.salvapre{display:none;gap:8px;margin-top:10px}.salvapre.on{display:flex}.salvapre input{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 12px;font-size:16px}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:12px;font-weight:700;display:none;z-index:10;max-width:90vw;text-align:center}
+code{background:var(--soft);padding:1px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <div class="logo"><b>My Love</b><span>Dolce Convivium</span></div>
+  <button class="chip-ruolo" id="chipRuolo"><span class="punto" id="punto"></span><span id="nomeRuolo">Banconista</span></button>
+</div></header>
+
+<nav class="nav" id="nav" aria-label="Sezioni"></nav>
+<main id="main"></main>
+
+<div class="velo" id="velo"><div class="foglio" id="foglio" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

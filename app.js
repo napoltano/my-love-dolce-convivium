@@ -1,0 +1,580 @@
+/* My Love Dolce Convivium · app ordini
+   Funziona in due modi:
+   - locale: i dati restano su questo dispositivo (IndexedDB), anche senza internet;
+   - tempo reale: se in firebase-config.js c'è la configurazione di Firebase, tutti i
+     dispositivi vedono gli stessi dati all'istante (con copia offline automatica). */
+(() => {
+'use strict';
+
+/* ---------- Utilità ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const oggi = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const meseOra = () => oggi().slice(0, 7);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clona = o => JSON.parse(JSON.stringify(o ?? null));
+const euro = n => (Number(n) || 0).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+const giornoLungo = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'});
+const giornoBreve = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', {weekday: 'short', day: 'numeric', month: 'short'});
+const nomeMese = m => new Date(m + '-15T12:00').toLocaleDateString('it-IT', {month: 'long', year: 'numeric'});
+const imgOk = s => typeof s === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s);
+const ricorda = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const leggi = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+const STATI = ['Da fare', 'In lavorazione', 'Pronto', 'Consegnato'];
+const UNITA = ['persone', 'kg', 'pezzi', 'kit'];
+const RUOLI = {admin: 'Amministratore', banco: 'Banconista', lab: 'Pasticciere'};
+const VISTE = {admin: ['nuovo', 'ordini', 'prod', 'archivio', 'imp'], banco: ['nuovo', 'ordini', 'prod', 'archivio'], lab: ['prod', 'ordini']};
+const ETICHETTE = {nuovo: 'Nuovo', ordini: 'Ordini', prod: 'Produzione', archivio: 'Archivio', imp: 'Impostazioni'};
+const ICONE = {
+  nuovo: '<path d="M12 5v14M5 12h14"/>',
+  ordini: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8.5h6M9 12.5h6M9 16.5h3"/>',
+  prod: '<path d="M7 11a5 5 0 0 1 10 0v1H7z"/><path d="M6 12h12l-1.5 8h-9z"/>',
+  archivio: '<rect x="3.5" y="4" width="17" height="5" rx="1"/><path d="M5 9v10.5h14V9M10 13h4"/>',
+  imp: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'
+};
+
+/* ---------- Dati di partenza (esempi, modificabili) ---------- */
+const SEED_P = [
+  {id: 'p1', ord: 1, nome: 'Buffet con torta', gruppo: 'Feste', unita: 'persone', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto torta', voci: ['Chantilly', 'Cioccolato', 'Pistacchio', 'Frutti di bosco', 'Millefoglie']}, {titolo: 'Nel buffet', voci: ['Piccola pasticceria', 'Salatini', 'Pizzette', 'Tramezzini', 'Rustici']}]},
+  {id: 'p2', ord: 2, nome: 'Buffet senza torta', gruppo: 'Feste', unita: 'persone', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Nel buffet', voci: ['Piccola pasticceria', 'Salatini', 'Pizzette', 'Tramezzini', 'Rustici']}]},
+  {id: 'p3', ord: 3, nome: 'Piccola pasticceria', gruppo: 'Feste', unita: 'kg', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Assortimento', voci: ['Bignè', 'Cannoli', 'Babà', 'Crostatine', 'Mignon al cioccolato', 'Frutta']}]},
+  {id: 'p8', ord: 4, nome: 'Grande pasticceria', gruppo: 'Feste', unita: 'pezzi', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Assortimento', voci: ['Cannoli', 'Sfogliatelle', 'Cornetti', 'Babà', 'Cassatine', 'Diplomatici', 'Graffe']}]},
+  {id: 'p4', ord: 5, nome: 'Torta', gruppo: 'Feste', unita: 'kg', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto', voci: ['Chantilly', 'Cioccolato', 'Pistacchio', 'Frutti di bosco', 'Nutella']}, {titolo: 'Decorazione', voci: ['Panna', 'Pasta di zucchero', 'Frutta fresca', 'Cialda con foto']}]},
+  {id: 'p5', ord: 6, nome: 'Panettone singolo', gruppo: 'Natale', unita: 'pezzi', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto', voci: ['Classico', 'Senza canditi', 'Cioccolato', 'Pistacchio', 'Pandoro']}]},
+  {id: 'p6', ord: 7, nome: 'Kit da 3', gruppo: 'Natale', unita: 'kit', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusti (scegline 3)', voci: ['Classico', 'Senza canditi', 'Cioccolato', 'Pistacchio', 'Pandoro']}]},
+  {id: 'p7', ord: 8, nome: 'Kit cesta', gruppo: 'Natale', unita: 'kit', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Contenuto', voci: ['Panettone', 'Pandoro', 'Torrone', 'Spumante', 'Biscotti', 'Cioccolatini', 'Confettura']}, {titolo: 'Confezione', voci: ['Cesta in vimini', 'Scatola regalo', 'Nastro rosa', "Biglietto d'auguri"]}]}
+];
+const SEED_O = [
+  {id: 'o1', presetId: 'p4', nome: 'Torta', cliente: 'Giulia R. (esempio)', tel: '', data: oggi(), ora: '18:30', qta: 2, unita: 'kg', scelte: {Gusto: ['Pistacchio'], Decorazione: ['Panna']}, scritta: 'Buon compleanno Sofia', note: '', foto: '', prezzo: 0, acconto: 10, stato: 0, creato: Date.now()}
+];
+
+/* ---------- Stato ---------- */
+let D = {presets: [], ordini: [], config: {pin: ''}};
+let ruolo = leggi('mldc-ruolo') || 'banco';
+let vista = leggi('mldc-vista') || '';
+let sotto = 'oggi', query = '', giornoProd = oggi(), meseArch = meseOra();
+let W = null, E = null, prezzoToccato = false;
+let cloud = null, cloudApi = null, utente = null, statoCloud = 'locale', online = navigator.onLine;
+const CFG = (() => {
+  if (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) return window.FIREBASE_CONFIG;
+  try { const c = JSON.parse(leggi('mldc-fb')); return c && c.apiKey ? c : null; } catch (e) { return null; }
+})();
+
+/* ---------- Archivio locale (IndexedDB, con riserva su localStorage) ---------- */
+const store = {
+  db: null,
+  apri() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open('mldc', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => res(this.db = r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+  },
+  async get(k) {
+    try {
+      const db = await this.apri();
+      return await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    } catch (e) { const v = leggi('mldc-' + k); return v ? JSON.parse(v) : undefined; }
+  },
+  async set(k, v) {
+    try {
+      const db = await this.apri();
+      await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); });
+    } catch (e) { localStorage.setItem('mldc-' + k, JSON.stringify(v)); }
+  }
+};
+let timerLoc = null;
+function salvaLocale() {
+  clearTimeout(timerLoc);
+  timerLoc = setTimeout(() => store.set('stato', D).catch(() => toast('Memoria del dispositivo piena: esporta un backup')), 250);
+}
+
+/* ---------- Operazioni sui dati ---------- */
+function errCloud(e) { console.error(e); toast(String(e && e.code || '').includes('permission') ? 'Permesso negato: accedi di nuovo' : 'Errore di sincronizzazione, riprovo appena possibile'); }
+function metti(tipo, obj) {
+  const a = D[tipo], i = a.findIndex(x => x.id === obj.id);
+  if (i < 0) a.push(obj); else a[i] = obj;
+  render();
+  if (cloud) cloud.set(tipo, obj).catch(errCloud); else salvaLocale();
+}
+function togli(tipo, id) {
+  D[tipo] = D[tipo].filter(x => x.id !== id);
+  render();
+  if (cloud) cloud.del(tipo, id).catch(errCloud); else salvaLocale();
+}
+function mettiConfig(c) {
+  D.config = c; render();
+  if (cloud) cloud.set('config', {...c, id: 'main'}).catch(errCloud); else salvaLocale();
+}
+
+/* ---------- Tempo reale (Firebase) ---------- */
+async function avviaCloud(cfg) {
+  statoCloud = 'connessione'; render();
+  try {
+    const B = 'https://www.gstatic.com/firebasejs/10.12.5/';
+    const [A, F, U] = await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-firestore.js'), import(B + 'firebase-auth.js')]);
+    const app = A.initializeApp(cfg);
+    let fs;
+    try { fs = F.initializeFirestore(app, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); }
+    catch (e) { fs = F.getFirestore(app); }
+    const auth = U.getAuth(app);
+    const locale = clona(D);
+    let subs = [];
+    const migra = (tipo, snap) => {
+      const k = 'mldc-migrato-' + cfg.projectId + '-' + tipo;
+      if (!snap.empty || snap.metadata.fromCache || leggi(k)) return;
+      ricorda(k, '1');
+      (locale[tipo] || []).forEach(o => F.setDoc(F.doc(fs, tipo, o.id), clona(o)).catch(errCloud));
+    };
+    cloudApi = {
+      login: (e, p) => U.signInWithEmailAndPassword(auth, e, p),
+      logout: () => U.signOut(auth),
+      set: (t, o) => F.setDoc(F.doc(fs, t, o.id), clona(o)),
+      del: (t, id) => F.deleteDoc(F.doc(fs, t, id))
+    };
+    U.onAuthStateChanged(auth, u => {
+      utente = u;
+      subs.forEach(f => f()); subs = [];
+      if (!u) { cloud = null; statoCloud = 'login'; return render(); }
+      cloud = cloudApi; statoCloud = 'connesso';
+      subs = [
+        F.onSnapshot(F.collection(fs, 'presets'), {includeMetadataChanges: true}, s => {
+          D.presets = s.docs.map(d => d.data()).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+          online = !s.metadata.fromCache; migra('presets', s); render();
+        }, errCloud),
+        F.onSnapshot(F.collection(fs, 'ordini'), s => { D.ordini = s.docs.map(d => d.data()); migra('ordini', s); render(); }, errCloud),
+        F.onSnapshot(F.doc(fs, 'config', 'main'), s => { D.config = s.exists() ? s.data() : {pin: ''}; render(); }, errCloud)
+      ];
+      render();
+    });
+  } catch (e) {
+    console.error(e); statoCloud = 'errore'; render();
+    toast('Sincronizzazione non disponibile: lavoro solo su questo dispositivo');
+  }
+}
+
+/* ---------- Foto ---------- */
+function riduci(file, max, q) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('foto')); };
+    img.src = url;
+  });
+}
+
+/* ---------- Interfaccia generale ---------- */
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2800); }
+function apri(html) { $('#foglio').innerHTML = html; $('#velo').classList.add('on'); $('#foglio').scrollTop = 0; }
+function chiudi() { $('#velo').classList.remove('on'); $('#foglio').innerHTML = ''; W = null; E = null; }
+const puo = {
+  ordinare: () => ruolo !== 'lab',
+  soldi: () => ruolo !== 'lab',
+  admin: () => ruolo === 'admin'
+};
+const serveLogin = () => CFG && statoCloud !== 'errore' && !utente;
+
+function render() {
+  if (ruolo === 'admin' && D.config.pin && leggi('mldc-pinok') !== String(D.config.pin)) ruolo = 'banco';
+  const vis = VISTE[ruolo] || VISTE.banco;
+  if (!vis.includes(vista)) vista = vis[0];
+  $('#nomeRuolo').textContent = RUOLI[ruolo];
+  const p = $('#punto');
+  p.className = 'punto' + (cloud ? (online ? ' ok' : ' off') : '');
+  p.title = cloud ? (online ? 'Sincronizzato in tempo reale' : 'Offline: le modifiche partono appena torna la rete') : 'Dati solo su questo dispositivo';
+  $('#nav').innerHTML = serveLogin() ? '' : vis.map(v => `<button data-vista="${v}" aria-current="${v === vista}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[v]}</svg>${ETICHETTE[v]}</button>`).join('');
+  const f = document.activeElement, fid = f && f.id, pos = f && f.selectionStart;
+  $('#main').innerHTML = serveLogin() ? vistaLogin() : {nuovo: vNuovo, ordini: vOrdini, prod: vProd, archivio: vArchivio, imp: vImp}[vista]();
+  if (fid && f !== document.activeElement) { const n = document.getElementById(fid); if (n && !$('#velo').classList.contains('on')) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
+}
+
+function vistaLogin() {
+  if (statoCloud === 'connessione') return '<p class="vuoto">Connessione in corso…</p>';
+  return `<div class="blocco" style="max-width:420px;margin:30px auto">
+    <h3>Accedi</h3><p class="sotto">Usa l'account che ti ha dato l'amministratore.</p>
+    <form id="formLogin"><div class="riga" style="grid-template-columns:1fr">
+    <label>Email<input id="lgEmail" type="email" autocomplete="username" required></label>
+    <label>Password<input id="lgPass" type="password" autocomplete="current-password" required></label></div>
+    <button class="btn pieno" style="width:100%">Entra</button></form></div>`;
+}
+
+/* ---------- Vista: nuovo ordine ---------- */
+function immagine(p) { return imgOk(p.foto) ? `<img src="${p.foto}" alt="">` : esc((p.nome || '?').trim().charAt(0).toUpperCase()); }
+function vNuovo() {
+  const gruppi = [...new Set(D.presets.map(p => p.gruppo || 'Altro'))];
+  return `<div class="titolo"><div><h1>Nuovo ordine</h1><p class="sotto">Tocca una preselezione: gusti e foto si compilano da soli.</p></div>
+    ${puo.admin() ? '<button class="btn" data-vista="imp">Gestisci preselezioni</button>' : ''}</div>` +
+    (gruppi.map(g => `<section class="gruppo"><h2>${esc(g)}</h2><div class="tiles">${
+      D.presets.filter(p => (p.gruppo || 'Altro') === g).map(p => `<button class="tile" data-p="${esc(p.id)}"><div class="img">${immagine(p)}</div>
+        <div class="tx"><b>${esc(p.nome)}</b><small>${Number(p.prezzo) > 0 ? euro(p.prezzo) + ' / ' + esc(unitaSing(p.unita)) : 'a ' + esc(p.unita)}</small></div></button>`).join('')
+    }</div></section>`).join('') || '<p class="vuoto">Nessuna preselezione. L\'amministratore può crearle da Impostazioni.</p>');
+}
+const unitaSing = u => u === 'persone' ? 'persona' : u === 'pezzi' ? 'pezzo' : u;
+
+/* ---------- Vista: ordini ---------- */
+const riassunto = x => Object.values(x.scelte || {}).flat().join(', ');
+function filtra(L) {
+  if (!query) return L;
+  const q = query.toLowerCase();
+  return L.filter(x => [x.cliente, x.nome, x.tel, x.scritta, x.note, riassunto(x)].join(' ').toLowerCase().includes(q));
+}
+function card(x, conData) {
+  const saldo = (Number(x.prezzo) || 0) - (Number(x.acconto) || 0);
+  return `<div class="ord${x.stato === 3 ? ' fatto' : ''}"><div class="ora">${esc(x.ora || '--:--')}<small>${conData ? esc(giornoBreve(x.data)) : ''}</small></div>
+    <button class="corpo" data-o="${esc(x.id)}">${imgOk(x.foto) ? `<img class="thumb" src="${x.foto}" alt="">` : ''}<span>
+      <b>${esc(x.cliente || 'Senza nome')}</b> · ${esc(x.nome)} · ${esc(x.qta)} ${esc(x.unita || '')}
+      ${riassunto(x) ? `<div class="det">${esc(riassunto(x))}</div>` : ''}${x.note ? `<div class="det">Note: ${esc(x.note)}</div>` : ''}
+      ${x.scritta ? `<div class="scr">«${esc(x.scritta)}»</div>` : ''}</span></button>
+    <div class="dx"><button class="stato s${x.stato}" data-st="${esc(x.id)}">${STATI[x.stato] || STATI[0]}</button>
+    ${puo.soldi() && (Number(x.prezzo) > 0 || Number(x.acconto) > 0) ? `<div class="soldi">${Number(x.prezzo) > 0 ? 'Saldo ' + euro(saldo) : ''}${Number(x.acconto) > 0 ? `<br><span class="det">Acconto ${euro(x.acconto)}</span>` : ''}</div>` : ''}</div></div>`;
+}
+function vOrdini() {
+  const o = oggi();
+  let L = filtra(D.ordini.filter(x => sotto === 'oggi' ? x.data === o : x.data > o));
+  L.sort((a, b) => (a.data + (a.ora || '')).localeCompare(b.data + (b.ora || '')));
+  if (sotto === 'oggi') L.sort((a, b) => (a.stato === 3) - (b.stato === 3));
+  return `<div class="titolo"><h1>Ordini</h1><input class="cerca" id="cerca" type="search" placeholder="Cerca cliente, prodotto, scritta" value="${esc(query)}"></div>
+    <div class="barra"><div class="seg"><button data-sotto="oggi" aria-pressed="${sotto === 'oggi'}">Oggi</button><button data-sotto="prossimi" aria-pressed="${sotto === 'prossimi'}">Prossimi giorni</button></div></div>
+    ${L.length ? L.map(x => card(x, sotto !== 'oggi')).join('') : `<p class="vuoto">${sotto === 'oggi' ? 'Nessun ritiro oggi.' : 'Nessun ordine nei prossimi giorni.'}</p>`}`;
+}
+
+/* ---------- Vista: produzione ---------- */
+function vProd() {
+  const L = filtra(D.ordini.filter(x => x.data === giornoProd && x.stato !== 3)).sort((a, b) => (a.ora || '').localeCompare(b.ora || ''));
+  const G = {};
+  L.forEach(x => (G[x.nome] = G[x.nome] || []).push(x));
+  return `<div class="titolo"><div><h1>Da produrre</h1><p class="sotto">${esc(giornoLungo(giornoProd))} · ${L.length} ordini</p></div>
+    <input class="cerca" id="giornoProd" type="date" value="${esc(giornoProd)}" aria-label="Giorno" style="max-width:200px"></div>` +
+    (Object.keys(G).length ? Object.entries(G).map(([n, R]) => {
+      const tot = {}, cnt = {};
+      R.forEach(x => { tot[x.unita || ''] = (tot[x.unita || ''] || 0) + (Number(x.qta) || 0); Object.values(x.scelte || {}).flat().forEach(v => cnt[v] = (cnt[v] || 0) + 1); });
+      return `<div class="blocco"><h3>${esc(n)} <span>${Object.entries(tot).map(([u, q]) => `${esc(q)} ${esc(u)}`).join(' + ')}</span></h3>
+        ${Object.keys(cnt).length ? `<div class="conta">${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([v, c]) => `<span>${esc(v)} × ${c}</span>`).join('')}</div>` : ''}
+        ${R.map(x => `<div class="prow"><span class="t">${esc(x.ora || '--:--')}</span><button class="corpo" data-o="${esc(x.id)}">${imgOk(x.foto) ? `<img class="thumb" src="${x.foto}" alt="">` : ''}<span>
+          <b>${esc(x.qta)} ${esc(x.unita || '')}</b> · ${esc(x.cliente || 'Senza nome')}${riassunto(x) ? `<div class="det">${esc(riassunto(x))}</div>` : ''}
+          ${x.note ? `<div class="det">Note: ${esc(x.note)}</div>` : ''}${x.scritta ? `<div class="scr">«${esc(x.scritta)}»</div>` : ''}</span></button>
+          <button class="stato s${x.stato}" data-st="${esc(x.id)}">${STATI[x.stato]}</button></div>`).join('')}</div>`;
+    }).join('') : '<p class="vuoto">Niente da produrre per questo giorno.</p>');
+}
+
+/* ---------- Vista: archivio ---------- */
+function archiviati() {
+  const o = oggi();
+  let L = D.ordini.filter(x => x.data < o || x.stato === 3);
+  if (meseArch) L = L.filter(x => (x.data || '').startsWith(meseArch));
+  return filtra(L).sort((a, b) => (b.data + (b.ora || '')).localeCompare(a.data + (a.ora || '')));
+}
+function vArchivio() {
+  const L = archiviati();
+  const incasso = L.reduce((s, x) => s + (Number(x.prezzo) || 0), 0);
+  const mesi = {};
+  L.forEach(x => (mesi[(x.data || '').slice(0, 7)] = mesi[(x.data || '').slice(0, 7)] || []).push(x));
+  return `<div class="titolo"><div><h1>Archivio</h1><p class="sotto">Ordini passati e consegnati${cloud ? ', sincronizzati e salvati anche offline' : ', salvati su questo dispositivo'}.</p></div>
+    <input class="cerca" id="cerca" type="search" placeholder="Cerca nell'archivio" value="${esc(query)}"></div>
+    <div class="barra"><input class="cerca" id="meseArch" type="month" value="${esc(meseArch)}" style="max-width:200px" aria-label="Mese">
+    <button class="btn mini" data-azione="tutti">Tutti i mesi</button>
+    <button class="btn mini" data-azione="csv">Esporta Excel (CSV)</button>
+    ${puo.admin() ? '<button class="btn mini" data-azione="backup">Backup completo</button>' : ''}</div>
+    <div class="tot"><div><b>${L.length}</b><span>ordini</span></div>${puo.soldi() ? `<div><b>${euro(incasso)}</b><span>totale ordini</span></div>` : ''}</div>
+    ${L.length ? Object.entries(mesi).map(([m, R]) => `<p class="mese">${esc(nomeMese(m))}</p>${R.map(x => card(x, true)).join('')}`).join('') : '<p class="vuoto">Nessun ordine in archivio per questo periodo.</p>'}`;
+}
+function scarica(nome, testo, tipo) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([testo], {type: tipo}));
+  a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function esportaCSV() {
+  const c = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const righe = [['Data', 'Ora', 'Cliente', 'Telefono', 'Prodotto', 'Quantità', 'Unità', 'Scelte', 'Scritta', 'Note', 'Prezzo', 'Acconto', 'Stato']];
+  archiviati().forEach(x => righe.push([x.data, x.ora, x.cliente, x.tel, x.nome, x.qta, x.unita, riassunto(x), x.scritta, x.note, String(x.prezzo || 0).replace('.', ','), String(x.acconto || 0).replace('.', ','), STATI[x.stato]]));
+  scarica(`archivio-${meseArch || 'completo'}.csv`, '﻿' + righe.map(r => r.map(c).join(';')).join('\r\n'), 'text/csv');
+}
+
+/* ---------- Vista: impostazioni ---------- */
+function vImp() {
+  const pre = [...D.presets].sort((a, b) => (a.ord || 0) - (b.ord || 0));
+  return `<div class="titolo"><div><h1>Impostazioni</h1><p class="sotto">Solo per l'amministratore.</p></div></div>
+  <section class="sez"><div class="titolo"><h2>Preselezioni</h2><button class="btn pieno" data-azione="nuovaPre">+ Nuova preselezione</button></div>
+    <div class="plist">${pre.map((p, i) => `<div class="prow2"><span class="mini-img">${immagine(p)}</span><div><b>${esc(p.nome)}</b><div class="det">${esc(p.gruppo)} · ${Number(p.prezzo) > 0 ? euro(p.prezzo) + ' / ' + esc(unitaSing(p.unita)) : 'prezzo da impostare'}</div></div>
+      <button class="btn mini" data-su="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button class="btn mini" data-giu="${i}" aria-label="Sposta giù" ${i < pre.length - 1 ? '' : 'disabled'}>↓</button>
+      <button class="btn mini" data-modpre="${esc(p.id)}">Modifica</button></div>`).join('')}</div></section>
+  <section class="sez"><h2>PIN amministratore</h2><div class="blocco"><p class="det" style="margin-top:0">Chiesto quando qualcuno passa al ruolo Amministratore. Lascia vuoto per non usarlo.</p>
+    <div class="barra" style="margin:0"><input class="cerca" id="pinNuovo" inputmode="numeric" autocomplete="off" value="${esc(D.config.pin || '')}" placeholder="Nessun PIN"><button class="btn" data-azione="salvaPin">Salva PIN</button></div></div></section>
+  <section class="sez"><h2>Sincronizzazione</h2><div class="blocco">${
+    cloud ? `<p style="margin-top:0"><b>Attiva in tempo reale.</b> Progetto <code>${esc(CFG.projectId)}</code>, accesso come <code>${esc(utente && utente.email)}</code>.</p><button class="btn" data-azione="esci">Esci da questo dispositivo</button>`
+    : CFG ? `<p style="margin-top:0">Configurazione presente ma non connessa${statoCloud === 'errore' ? ' (errore di caricamento: controlla internet)' : ''}.</p>`
+    : `<p style="margin-top:0">Ora i dati restano <b>solo su questo dispositivo</b>. Per vedere gli stessi ordini su tutti i tablet in tempo reale, segui le istruzioni nel file README del progetto e incolla qui la configurazione di Firebase (oppure inseriscila nel file <code>firebase-config.js</code> per tutti i dispositivi).</p>
+       <label>Configurazione Firebase<textarea id="fbCfg" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "appId": "..."}'></textarea></label>
+       <button class="btn pieno" data-azione="salvaFb" style="margin-top:10px">Attiva su questo dispositivo</button>`
+  }</div></section>
+  <section class="sez"><h2>Backup</h2><div class="blocco"><p class="det" style="margin-top:0">Il backup contiene preselezioni, foto e tutti gli ordini. Conservalo al sicuro: ci sono nomi e telefoni dei clienti.</p>
+    <div class="barra" style="margin:0"><button class="btn" data-azione="backup">Scarica backup</button><span class="btn file">Ripristina backup<input type="file" accept="application/json,.json" id="importa"></span></div></div></section>`;
+}
+
+/* ---------- Foglio: ordine ---------- */
+function apriOrdine(id, presetId) {
+  const es = id && D.ordini.find(x => x.id === id);
+  if (es && !puo.ordinare()) return vistaOrdine(es);
+  const p = D.presets.find(x => x.id === (es ? es.presetId : presetId)) || {campi: [], prezzo: 0, pre: {}};
+  W = es ? clona(es) : {id: uid(), presetId: p.id, nome: p.nome, cliente: '', tel: '', data: oggi(), ora: '', qta: 1, unita: p.unita, scelte: clona(p.pre || {}), scritta: '', note: '', foto: imgOk(p.foto) ? p.foto : '', prezzo: Number(p.prezzo) || 0, acconto: 0, stato: 0, creato: Date.now()};
+  W._nuovo = !es; W._p = p; prezzoToccato = !!es;
+  disegnaOrdine();
+}
+function disegnaOrdine() {
+  const p = W._p, campi = (p.campi || []).map(c => c.titolo);
+  Object.keys(W.scelte).forEach(t => { if (!campi.includes(t)) campi.push(t); });
+  const voci = t => { const c = (p.campi || []).find(x => x.titolo === t); return [...new Set([...(c ? c.voci : []), ...(W.scelte[t] || [])])]; };
+  apri(`<h3>${esc(W.nome)}</h3><p class="sotto">${W._nuovo ? 'Nuovo ordine' : 'Modifica ordine'}</p>
+  <div class="riga"><label>Cliente<input data-f="cliente" value="${esc(W.cliente)}" autocomplete="off"></label><label>Telefono<input data-f="tel" type="tel" value="${esc(W.tel)}"></label></div>
+  <div class="riga"><label>Data ritiro<input data-f="data" type="date" value="${esc(W.data)}"></label><label>Ora<input data-f="ora" type="time" value="${esc(W.ora)}"></label>
+    <label>Quantità (${esc(W.unita)})<input data-f="qta" type="number" min="0" step="${W.unita === 'kg' ? '0.5' : '1'}" value="${esc(W.qta)}"></label></div>
+  ${campi.map(t => `<div class="campo"><h4>${esc(t)}</h4><div class="chips">${voci(t).map(v => `<button class="chip" data-c="${esc(t)}" data-v="${esc(v)}" aria-pressed="${(W.scelte[t] || []).includes(v)}">${esc(v)}</button>`).join('')}</div>
+    <div class="agg"><input placeholder="Aggiungi a ${esc(t.toLowerCase())}…" data-nuovo="${esc(t)}"><button class="btn mini" data-aggiungi="${esc(t)}">Aggiungi</button></div></div>`).join('')}
+  <label>Scritta sulla torta<input data-f="scritta" value="${esc(W.scritta)}" placeholder="es. Auguri Marco"></label>
+  <label style="margin-top:14px">Note<textarea data-f="note" placeholder="Allergie, consegna, colori, dettagli…">${esc(W.note)}</textarea></label>
+  <div class="foto">${imgOk(W.foto) ? `<img src="${W.foto}" alt="Foto di riferimento">` : '<span class="ph">Nessuna foto</span>'}
+    <div><span class="btn file">${imgOk(W.foto) ? 'Cambia foto' : 'Aggiungi foto di riferimento'}<input type="file" accept="image/*" data-foto="ordine"></span>
+    ${imgOk(W.foto) ? ' <button class="btn rosso mini" data-azione="togliFotoOrd">Togli</button>' : ''}</div></div>
+  <div class="riga"><label>Prezzo totale €<input data-f="prezzo" type="number" min="0" step="0.5" value="${esc(W.prezzo)}"></label><label>Acconto €<input data-f="acconto" type="number" min="0" step="0.5" value="${esc(W.acconto)}"></label>
+    <label>Stato<select data-f="stato">${STATI.map((s, i) => `<option value="${i}" ${W.stato === i ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+  ${puo.admin() ? `<button class="btn mini" data-azione="mostraSalvaPre">Salva come nuova preselezione</button>
+    <div class="salvapre" id="salvaPre"><input id="nomePre" placeholder="Nome, es. Torta unicorno" value="${esc(W.nome)}"><button class="btn" data-azione="okSalvaPre">Crea</button></div>` : ''}
+  <div class="piede"><div><button class="btn pieno" data-azione="okOrd">Salva ordine</button><button class="btn" data-azione="chiudi">Annulla</button></div>
+    ${W._nuovo ? '' : '<button class="btn rosso" data-azione="delOrd">Elimina</button>'}</div>`);
+}
+function leggiOrdine() {
+  $$('#foglio [data-f]').forEach(el => {
+    let v = el.value;
+    if (['qta', 'prezzo', 'acconto', 'stato'].includes(el.dataset.f)) v = Number(v) || 0;
+    W[el.dataset.f] = v;
+  });
+}
+function vistaOrdine(x) {
+  apri(`<h3>${esc(x.nome)}</h3><p class="sotto">${esc(giornoLungo(x.data))}${x.ora ? ' · ore ' + esc(x.ora) : ''}</p>
+  <dl class="vista"><dt>Cliente</dt><dd>${esc(x.cliente)}</dd><dt>Quantità</dt><dd>${esc(x.qta)} ${esc(x.unita || '')}</dd>
+  ${Object.entries(x.scelte || {}).map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v.join(', '))}</dd>`).join('')}
+  ${x.scritta ? `<dt>Scritta sulla torta</dt><dd><span class="scr">«${esc(x.scritta)}»</span></dd>` : ''}${x.note ? `<dt>Note</dt><dd>${esc(x.note)}</dd>` : ''}
+  ${imgOk(x.foto) ? `<dt>Foto di riferimento</dt><dd><img src="${x.foto}" alt=""></dd>` : ''}</dl>
+  <div class="campo"><h4>Stato</h4><div class="chips">${STATI.map((s, i) => `<button class="chip" data-setst="${esc(x.id)}:${i}" aria-pressed="${x.stato === i}">${s}</button>`).join('')}</div></div>
+  <div class="piede"><span></span><button class="btn" data-azione="chiudi">Chiudi</button></div>`);
+}
+
+/* ---------- Foglio: preselezione ---------- */
+function apriPreset(id) {
+  const p = id && D.presets.find(x => x.id === id);
+  E = p ? clona(p) : {id: uid(), ord: Math.max(0, ...D.presets.map(x => x.ord || 0)) + 1, nome: '', gruppo: 'Feste', unita: 'pezzi', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto', voci: []}]};
+  E.pre = E.pre || {}; E._nuovo = !p;
+  disegnaPreset();
+}
+function disegnaPreset() {
+  apri(`<h3>${E._nuovo ? 'Nuova preselezione' : 'Modifica preselezione'}</h3><p class="sotto">Le voci si scrivono una per riga. Tocca una voce sotto "Già selezionati" per farla partire spuntata in ogni nuovo ordine.</p>
+  <div class="foto">${imgOk(E.foto) ? `<img src="${E.foto}" alt="">` : '<span class="ph">Nessuna foto</span>'}
+    <div><span class="btn file">${imgOk(E.foto) ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" accept="image/*" data-foto="preset"></span>
+    ${imgOk(E.foto) ? ' <button class="btn rosso mini" data-azione="togliFotoPre">Togli</button>' : ''}</div></div>
+  <div class="riga"><label>Nome<input data-e="nome" value="${esc(E.nome)}" placeholder="es. Torta unicorno"></label><label>Gruppo<input data-e="gruppo" value="${esc(E.gruppo)}" placeholder="Feste, Natale, Pasqua…"></label></div>
+  <div class="riga"><label>Si vende a<select data-e="unita">${UNITA.map(u => `<option ${E.unita === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
+    <label>Prezzo per unità €<input data-e="prezzo" type="number" min="0" step="0.5" value="${esc(E.prezzo)}"></label></div>
+  ${E.campi.map((c, j) => `<div class="blocco"><div class="riga" style="margin-top:0"><label>Sezione<input data-ec="${j}" data-k="titolo" value="${esc(c.titolo)}"></label>
+      <label>Voci<textarea data-ec="${j}" data-k="voci">${esc(c.voci.join('\n'))}</textarea></label></div>
+      ${c.voci.length ? `<h4 style="font-size:13px;margin:0 0 6px">Già selezionati</h4><div class="chips">${c.voci.map(v => `<button class="chip" data-prec="${j}" data-v="${esc(v)}" aria-pressed="${(E.pre[c.titolo] || []).includes(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
+      <button class="btn rosso mini" data-delc="${j}" style="margin-top:10px">Togli sezione</button></div>`).join('')}
+  <button class="btn" data-azione="addSez">+ Aggiungi sezione</button>
+  <div class="piede"><div><button class="btn pieno" data-azione="okPre">Salva</button><button class="btn" data-azione="chiudi">Annulla</button></div>
+    ${E._nuovo ? '' : '<button class="btn rosso" data-azione="delPre">Elimina</button>'}</div>`);
+}
+
+/* ---------- Foglio: ruolo ---------- */
+function apriRuolo() {
+  apri(`<h3>Chi sta usando questo dispositivo?</h3><p class="sotto">Il ruolo resta salvato su questo tablet o telefono.</p>
+  <div class="riga" style="grid-template-columns:1fr">${Object.entries(RUOLI).map(([k, v]) => `<button class="btn ${k === ruolo ? 'pieno' : ''}" data-ruolo="${k}" style="min-height:56px">${v}</button>`).join('')}</div>
+  <div id="pinBox" style="display:none"><label>PIN amministratore<input id="pinIn" type="password" inputmode="numeric" autocomplete="off"></label><button class="btn pieno" data-azione="okPin" style="margin-top:10px">Entra</button></div>
+  <div class="piede"><span></span><button class="btn" data-azione="chiudi">Chiudi</button></div>`);
+}
+function impostaRuolo(r) {
+  ruolo = r; ricorda('mldc-ruolo', r);
+  vista = VISTE[r][0]; ricorda('mldc-vista', vista);
+  chiudi(); render(); toast('Ruolo: ' + RUOLI[r]);
+}
+
+/* ---------- Azioni ---------- */
+const azioni = {
+  chiudi,
+  okOrd() {
+    leggiOrdine();
+    if (!String(W.cliente).trim()) { toast('Scrivi il nome del cliente'); return $('[data-f=cliente]').focus(); }
+    Object.keys(W.scelte).forEach(k => { if (!W.scelte[k].length) delete W.scelte[k]; });
+    const o = clona(W); delete o._nuovo; delete o._p;
+    sotto = o.data > oggi() ? 'prossimi' : 'oggi';
+    if (ruolo !== 'lab' && o.data >= oggi()) vista = 'ordini';
+    chiudi(); metti('ordini', o); toast('Ordine salvato');
+  },
+  delOrd(t) {
+    if (!t.dataset.sicuro) { t.dataset.sicuro = 1; t.textContent = 'Tocca di nuovo per eliminare'; return; }
+    const id = W.id; chiudi(); togli('ordini', id); toast('Ordine eliminato');
+  },
+  togliFotoOrd() { leggiOrdine(); W.foto = ''; disegnaOrdine(); },
+  mostraSalvaPre() { $('#salvaPre').classList.add('on'); $('#nomePre').focus(); },
+  okSalvaPre() {
+    leggiOrdine();
+    const nome = $('#nomePre').value.trim(); if (!nome) return $('#nomePre').focus();
+    const b = W._p || {};
+    const p = {id: uid(), ord: Math.max(0, ...D.presets.map(x => x.ord || 0)) + 1, nome, gruppo: b.gruppo || 'Feste', unita: W.unita, prezzo: Number(b.prezzo) || 0, foto: imgOk(W.foto) ? W.foto : '', pre: clona(W.scelte),
+      campi: Object.keys(W.scelte).map(t => ({titolo: t, voci: [...new Set([...(((b.campi || []).find(c => c.titolo === t) || {}).voci || []), ...W.scelte[t]])]}))};
+    (b.campi || []).forEach(c => { if (!p.campi.some(x => x.titolo === c.titolo)) p.campi.push(clona(c)); });
+    metti('presets', p); $('#salvaPre').classList.remove('on'); toast(`Preselezione "${nome}" creata`);
+  },
+  okPre() {
+    E.nome = String(E.nome).trim();
+    if (!E.nome) { toast('Dai un nome alla preselezione'); return $('[data-e=nome]').focus(); }
+    E.campi = E.campi.filter(c => String(c.titolo).trim());
+    Object.keys(E.pre).forEach(t => { const c = E.campi.find(x => x.titolo === t); E.pre[t] = c ? E.pre[t].filter(v => c.voci.includes(v)) : []; if (!E.pre[t].length) delete E.pre[t]; });
+    const p = clona(E); delete p._nuovo; chiudi(); metti('presets', p); toast('Preselezione salvata');
+  },
+  delPre(t) {
+    if (!t.dataset.sicuro) { t.dataset.sicuro = 1; t.textContent = 'Tocca di nuovo per eliminare'; return; }
+    const id = E.id; chiudi(); togli('presets', id); toast('Preselezione eliminata');
+  },
+  togliFotoPre() { E.foto = ''; disegnaPreset(); },
+  addSez() { E.campi.push({titolo: 'Nuova sezione', voci: []}); disegnaPreset(); },
+  nuovaPre() { apriPreset(null); },
+  okPin() {
+    if ($('#pinIn').value === String(D.config.pin || '')) { ricorda('mldc-pinok', String(D.config.pin || '')); return impostaRuolo('admin'); }
+    toast('PIN errato');
+  },
+  salvaPin() { const pin = $('#pinNuovo').value.trim(); ricorda('mldc-pinok', pin); mettiConfig({...D.config, pin}); toast('PIN salvato'); },
+  tutti() { meseArch = ''; render(); },
+  csv: esportaCSV,
+  backup() { scarica(`backup-mylove-${oggi()}.json`, JSON.stringify({app: 'mldc', versione: 1, data: new Date().toISOString(), presets: D.presets, ordini: D.ordini, config: D.config}), 'application/json'); },
+  salvaFb() {
+    const t = $('#fbCfg').value.trim();
+    const m = t.match(/\{[\s\S]*\}/);
+    let c = null;
+    const src = m ? m[0] : t;
+    try { c = JSON.parse(src); } catch (e) {
+      try { c = JSON.parse(src.replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":').replace(/'/g, '"').replace(/,\s*}/g, '}')); } catch (e2) { c = null; }
+    }
+    if (!c || !c.apiKey || !c.projectId) return toast('Configurazione non valida: copia tutto il blocco firebaseConfig');
+    ricorda('mldc-fb', JSON.stringify({apiKey: c.apiKey, authDomain: c.authDomain, projectId: c.projectId, storageBucket: c.storageBucket, messagingSenderId: c.messagingSenderId, appId: c.appId}));
+    location.reload();
+  },
+  esci() { if (cloudApi) cloudApi.logout(); }
+};
+
+/* ---------- Eventi ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t || t.disabled) return;
+  const d = t.dataset;
+  if (t.id === 'chipRuolo') return apriRuolo();
+  if (d.vista) { vista = d.vista; ricorda('mldc-vista', vista); query = ''; render(); return scrollTo(0, 0); }
+  if (d.ruolo) {
+    if (d.ruolo === 'admin' && D.config.pin && ruolo !== 'admin') { $('#pinBox').style.display = 'block'; return $('#pinIn').focus(); }
+    return impostaRuolo(d.ruolo);
+  }
+  if (d.azione) return azioni[d.azione] && azioni[d.azione](t);
+  if (d.p) return apriOrdine(null, d.p);
+  if (d.o) return apriOrdine(d.o);
+  if (d.st) { const x = D.ordini.find(o => o.id === d.st); if (x) metti('ordini', {...x, stato: (x.stato + 1) % 4}); return; }
+  if (d.setst) { const [id, i] = d.setst.split(':'); const x = D.ordini.find(o => o.id === id); chiudi(); if (x) metti('ordini', {...x, stato: Number(i)}); return; }
+  if (d.sotto) { sotto = d.sotto; return render(); }
+  if (d.modpre) return apriPreset(d.modpre);
+  if (d.su !== undefined || d.giu !== undefined) {
+    const pre = [...D.presets].sort((a, b) => (a.ord || 0) - (b.ord || 0));
+    const i = Number(d.su ?? d.giu), j = d.su !== undefined ? i - 1 : i + 1;
+    if (!pre[j]) return;
+    [pre[i], pre[j]] = [pre[j], pre[i]];
+    pre.forEach((p, k) => { if (p.ord !== k + 1) metti('presets', {...p, ord: k + 1}); });
+    return;
+  }
+  if (W) {
+    if (d.c !== undefined && d.v !== undefined) {
+      const a = W.scelte[d.c] = W.scelte[d.c] || [], k = a.indexOf(d.v);
+      k < 0 ? a.push(d.v) : a.splice(k, 1); t.setAttribute('aria-pressed', k < 0); return;
+    }
+    if (d.aggiungi) {
+      const inp = $$('[data-nuovo]').find(i => i.dataset.nuovo === d.aggiungi), v = inp.value.trim();
+      if (!v) return inp.focus();
+      leggiOrdine(); (W.scelte[d.aggiungi] = W.scelte[d.aggiungi] || []).push(v); return disegnaOrdine();
+    }
+  }
+  if (E) {
+    if (d.prec !== undefined) {
+      const tit = E.campi[d.prec].titolo, a = E.pre[tit] = E.pre[tit] || [], k = a.indexOf(d.v);
+      k < 0 ? a.push(d.v) : a.splice(k, 1); t.setAttribute('aria-pressed', k < 0); return;
+    }
+    if (d.delc !== undefined) { E.campi.splice(Number(d.delc), 1); return disegnaPreset(); }
+  }
+});
+document.addEventListener('input', e => {
+  const el = e.target, d = el.dataset;
+  if (W && d.f === 'qta' && !prezzoToccato && Number(W._p.prezzo) > 0) $('[data-f=prezzo]').value = Math.round(Number(el.value) * Number(W._p.prezzo) * 100) / 100;
+  if (W && d.f === 'prezzo') prezzoToccato = true;
+  if (E && d.e) E[d.e] = d.e === 'prezzo' ? Number(el.value) || 0 : el.value;
+  if (E && d.ec !== undefined) {
+    const c = E.campi[d.ec];
+    if (d.k === 'titolo') { const old = c.titolo; c.titolo = el.value; if (E.pre[old]) { E.pre[el.value] = E.pre[old]; delete E.pre[old]; } }
+    else c.voci = el.value.split('\n').map(s => s.trim()).filter(Boolean);
+  }
+  if (el.id === 'cerca') { query = el.value.trim(); render(); }
+});
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if (E && el.dataset.ec !== undefined && el.dataset.k === 'voci') disegnaPreset();
+  if (el.id === 'giornoProd') { giornoProd = el.value || oggi(); render(); }
+  if (el.id === 'meseArch') { meseArch = el.value; render(); }
+  if (el.dataset.foto && el.files[0]) {
+    try {
+      const url = await riduci(el.files[0], el.dataset.foto === 'ordine' ? 900 : 640, 0.72);
+      if (el.dataset.foto === 'ordine' && W) { leggiOrdine(); W.foto = url; disegnaOrdine(); }
+      if (el.dataset.foto === 'preset' && E) { E.foto = url; disegnaPreset(); }
+    } catch (er) { toast('Non riesco a leggere questa foto: prova con un JPG o PNG'); }
+  }
+  if (el.id === 'importa' && el.files[0]) {
+    try {
+      const b = JSON.parse(await el.files[0].text());
+      if (!Array.isArray(b.presets) || !Array.isArray(b.ordini)) throw new Error('formato');
+      b.presets.forEach(p => metti('presets', p));
+      b.ordini.forEach(o => metti('ordini', o));
+      if (b.config) mettiConfig(b.config);
+      toast(`Ripristinati ${b.presets.length} preselezioni e ${b.ordini.length} ordini`);
+    } catch (er) { toast('File di backup non valido'); }
+    el.value = '';
+  }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'formLogin') return;
+  e.preventDefault();
+  const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Accesso…';
+  cloudApi.login($('#lgEmail').value.trim(), $('#lgPass').value).catch(() => { toast('Email o password errate'); b.disabled = false; b.textContent = 'Entra'; });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#velo').classList.contains('on')) chiudi();
+  if (e.key === 'Enter' && e.target.id === 'pinIn') azioni.okPin();
+  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.nuovo) { e.preventDefault(); $$('[data-aggiungi]').find(b => b.dataset.aggiungi === e.target.dataset.nuovo).click(); }
+});
+$('#velo').addEventListener('click', e => { if (e.target.id === 'velo') chiudi(); });
+addEventListener('online', () => { online = true; render(); });
+addEventListener('offline', () => { online = false; render(); });
+
+/* ---------- Avvio ---------- */
+(async () => {
+  const s = await store.get('stato');
+  if (s && Array.isArray(s.presets)) D = {config: {pin: ''}, ...s};
+  else { D = {presets: clona(SEED_P), ordini: clona(SEED_O), config: {pin: ''}}; salvaLocale(); }
+  render();
+  if (CFG) avviaCloud(CFG);
+})();
+})();
