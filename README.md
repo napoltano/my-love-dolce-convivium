@@ -11,7 +11,8 @@ App interna per il banco e il laboratorio: ordini su prenotazione, preselezioni 
   - **Banconista**: ordini e archivio.
   - **Pasticciere**: vede produzione e ordini senza prezzi né telefoni, e cambia solo lo stato.
 - **Produzione**: quantità totali e conteggio dei gusti per giorno.
-- **Archivio**: ordini passati e consegnati, filtrati per mese, con export CSV per Excel e backup completo.
+- **Archivio**: ordini passati e consegnati, filtrati per mese, con export in Excel o Google Fogli e backup completo.
+- **Andamenti** (solo amministratore): ordini e incassi nel tempo, prodotti più e meno venduti, gusti più richiesti e mai scelti, giorni più carichi, con il confronto rispetto al periodo precedente.
 
 ## Due modi di funzionare
 

@@ -26,13 +26,14 @@ const leggi = k => { try { return localStorage.getItem(k); } catch (e) { return 
 const STATI = ['Da fare', 'In lavorazione', 'Pronto', 'Consegnato'];
 const UNITA = ['persone', 'kg', 'pezzi', 'kit'];
 const RUOLI = {admin: 'Amministratore', banco: 'Banconista', lab: 'Pasticciere'};
-const VISTE = {admin: ['nuovo', 'ordini', 'prod', 'archivio', 'imp'], banco: ['nuovo', 'ordini', 'prod', 'archivio'], lab: ['prod', 'ordini']};
-const ETICHETTE = {nuovo: 'Nuovo', ordini: 'Ordini', prod: 'Produzione', archivio: 'Archivio', imp: 'Impostazioni'};
+const VISTE = {admin: ['nuovo', 'ordini', 'prod', 'archivio', 'stats', 'imp'], banco: ['nuovo', 'ordini', 'prod', 'archivio'], lab: ['prod', 'ordini']};
+const ETICHETTE = {nuovo: 'Nuovo', ordini: 'Ordini', prod: 'Produzione', archivio: 'Archivio', stats: 'Andamenti', imp: 'Gestione'};
 const ICONE = {
   nuovo: '<path d="M12 5v14M5 12h14"/>',
   ordini: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8.5h6M9 12.5h6M9 16.5h3"/>',
   prod: '<path d="M7 11a5 5 0 0 1 10 0v1H7z"/><path d="M6 12h12l-1.5 8h-9z"/>',
   archivio: '<rect x="3.5" y="4" width="17" height="5" rx="1"/><path d="M5 9v10.5h14V9M10 13h4"/>',
+  stats: '<path d="M3 20h18M6 20v-6M11 20V6M16 20v-9M21 20V9"/>',
   imp: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'
 };
 
@@ -55,6 +56,7 @@ const SEED_O = [
 let D = {presets: [], ordini: [], config: {pin: ''}};
 let ruolo = leggi('mldc-ruolo') || 'banco';
 let vista = leggi('mldc-vista') || '';
+let periodo = leggi('mldc-periodo') || '90';
 let sotto = 'oggi', query = '', giornoProd = oggi(), meseArch = meseOra();
 let W = null, E = null, prezzoToccato = false;
 let cloud = null, cloudApi = null, utente = null, statoCloud = 'locale', online = navigator.onLine;
@@ -197,7 +199,7 @@ function render() {
   p.title = cloud ? (online ? 'Sincronizzato in tempo reale' : 'Offline: le modifiche partono appena torna la rete') : 'Dati solo su questo dispositivo';
   $('#nav').innerHTML = serveLogin() ? '' : vis.map(v => `<button data-vista="${v}" aria-current="${v === vista}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[v]}</svg>${ETICHETTE[v]}</button>`).join('');
   const f = document.activeElement, fid = f && f.id, pos = f && f.selectionStart;
-  $('#main').innerHTML = serveLogin() ? vistaLogin() : {nuovo: vNuovo, ordini: vOrdini, prod: vProd, archivio: vArchivio, imp: vImp}[vista]();
+  $('#main').innerHTML = serveLogin() ? vistaLogin() : {nuovo: vNuovo, ordini: vOrdini, prod: vProd, archivio: vArchivio, stats: vStats, imp: vImp}[vista]();
   if (fid && f !== document.activeElement) { const n = document.getElementById(fid); if (n && !$('#velo').classList.contains('on')) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
 }
 
@@ -286,7 +288,8 @@ function vArchivio() {
     <input class="cerca" id="cerca" type="search" placeholder="Cerca nell'archivio" value="${esc(query)}"></div>
     <div class="barra"><input class="cerca" id="meseArch" type="month" value="${esc(meseArch)}" style="max-width:200px" aria-label="Mese">
     <button class="btn mini" data-azione="tutti">Tutti i mesi</button>
-    <button class="btn mini" data-azione="csv">Esporta Excel (CSV)</button>
+    <button class="btn mini" data-azione="xlsx">Excel</button>
+    <button class="btn mini" data-azione="gfogli">Google Fogli</button>
     ${puo.admin() ? '<button class="btn mini" data-azione="backup">Backup completo</button>' : ''}</div>
     <div class="tot"><div><b>${L.length}</b><span>ordini</span></div>${puo.soldi() ? `<div><b>${euro(incasso)}</b><span>totale ordini</span></div>` : ''}</div>
     ${L.length ? Object.entries(mesi).map(([m, R]) => `<p class="mese">${esc(nomeMese(m))}</p>${R.map(x => card(x, true)).join('')}`).join('') : '<p class="vuoto">Nessun ordine in archivio per questo periodo.</p>'}`;
@@ -302,6 +305,112 @@ function esportaCSV() {
   const righe = [['Data', 'Ora', 'Cliente', 'Telefono', 'Prodotto', 'Quantità', 'Unità', 'Scelte', 'Scritta', 'Note', 'Prezzo', 'Acconto', 'Stato']];
   archiviati().forEach(x => righe.push([x.data, x.ora, x.cliente, x.tel, x.nome, x.qta, x.unita, riassunto(x), x.scritta, x.note, String(x.prezzo || 0).replace('.', ','), String(x.acconto || 0).replace('.', ','), STATI[x.stato]]));
   scarica(`archivio-${meseArch || 'completo'}.csv`, '﻿' + righe.map(r => r.map(c).join(';')).join('\r\n'), 'text/csv');
+}
+
+/* ---------- Excel e Google Fogli ---------- */
+function caricaXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = () => res(window.XLSX); sc.onerror = rej; document.head.appendChild(sc);
+  });
+}
+function righeOrdini(L) {
+  return L.map(x => ({Data: x.data, Ora: x.ora || '', Cliente: x.cliente || '', Telefono: puo.soldi() ? x.tel || '' : '', Prodotto: x.nome, 'Quantità': Number(x.qta) || 0, 'Unità': x.unita || '',
+    Scelte: riassunto(x), Scritta: x.scritta || '', Note: x.note || '', 'Prezzo €': Number(x.prezzo) || 0, 'Acconto €': Number(x.acconto) || 0, 'Saldo €': (Number(x.prezzo) || 0) - (Number(x.acconto) || 0), Stato: STATI[x.stato] || ''}));
+}
+function riepilogoProdotti(L) {
+  const G = {};
+  L.forEach(x => { const g = G[x.nome] = G[x.nome] || {Prodotto: x.nome, Ordini: 0, 'Quantità': 0, 'Unità': x.unita || '', 'Totale €': 0}; g.Ordini++; g['Quantità'] += Number(x.qta) || 0; g['Totale €'] += Number(x.prezzo) || 0; });
+  return Object.values(G).sort((a, b) => b.Ordini - a.Ordini);
+}
+async function esportaExcel(L, nome, google) {
+  try {
+    const X = await caricaXLSX(), wb = X.utils.book_new();
+    const ws = X.utils.json_to_sheet(righeOrdini(L));
+    ws['!cols'] = [10, 6, 22, 14, 22, 9, 8, 40, 26, 30, 10, 10, 10, 14].map(w => ({wch: w}));
+    X.utils.book_append_sheet(wb, ws, 'Ordini');
+    const ws2 = X.utils.json_to_sheet(riepilogoProdotti(L)); ws2['!cols'] = [{wch: 24}, {wch: 8}, {wch: 10}, {wch: 8}, {wch: 12}];
+    X.utils.book_append_sheet(wb, ws2, 'Per prodotto');
+    X.writeFile(wb, nome + '.xlsx');
+    if (google) { window.open('https://sheets.new', '_blank', 'noopener'); toast('In Google Fogli: File → Importa → Carica, e scegli il file appena scaricato'); }
+  } catch (e) { esportaCSV(); toast('Excel non disponibile senza internet: ho scaricato un CSV'); }
+}
+
+/* ---------- Vista: andamenti ---------- */
+const fmtData = t => `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+const piuGiorni = (d, n) => { const t = new Date(d + 'T12:00'); t.setDate(t.getDate() + n); return fmtData(t); };
+const lunedi = d => { const t = new Date(d + 'T12:00'); t.setDate(t.getDate() - (t.getDay() + 6) % 7); return fmtData(t); };
+function intervallo() {
+  const fine = oggi();
+  if (periodo === 'tutto') { const min = D.ordini.reduce((m, x) => x.data && x.data < m ? x.data : m, fine); return {inizio: min, fine, prima: null, giorni: Math.round((new Date(fine) - new Date(min)) / 864e5) + 1}; }
+  const g = Number(periodo), inizio = piuGiorni(fine, -g + 1);
+  return {inizio, fine, giorni: g, prima: {inizio: piuGiorni(inizio, -g), fine: piuGiorni(inizio, -1)}};
+}
+const nelPeriodo = (a, b) => D.ordini.filter(x => x.data >= a && x.data <= b);
+function delta(ora, prima) {
+  if (prima == null) return '';
+  if (!prima) return ora ? '<span class="su">nuovo</span>' : '';
+  const v = Math.round((ora - prima) / prima * 100);
+  return v > 0 ? `<span class="su">▲ ${v}%</span>` : v < 0 ? `<span class="giu">▼ ${Math.abs(v)}%</span>` : '<span class="det">= stabile</span>';
+}
+function barre(R, fmt) {
+  const max = Math.max(1, ...R.map(r => r.v));
+  return `<div class="hbars">${R.map(r => `<div class="hb"><div class="hb-t"><span>${esc(r.k)}</span><b>${fmt ? fmt(r) : r.v}</b></div><div class="hb-b"><i style="width:${Math.max(2, r.v / max * 100)}%"></i></div>${r.extra || ''}</div>`).join('')}</div>`;
+}
+function vStats() {
+  const I = intervallo(), L = nelPeriodo(I.inizio, I.fine), P = I.prima ? nelPeriodo(I.prima.inizio, I.prima.fine) : null;
+  const inc = A => A.reduce((s, x) => s + (Number(x.prezzo) || 0), 0);
+  const incL = inc(L), incP = P ? inc(P) : null;
+  const scelta = `<div class="seg">${[['30', '30 giorni'], ['90', '3 mesi'], ['365', '12 mesi'], ['tutto', 'Tutto']].map(([k, l]) => `<button data-periodo="${k}" aria-pressed="${periodo === k}">${l}</button>`).join('')}</div>`;
+  const testa = `<div class="titolo"><div><h1>Andamenti</h1><p class="sotto">Ordini con ritiro dal ${esc(giornoBreve(I.inizio))} a oggi${P ? ', confrontati con il periodo precedente' : ''}.</p></div>
+    <button class="btn mini" data-azione="xlsxPeriodo">Scarica dati del periodo (Excel)</button></div><div class="barra">${scelta}</div>`;
+  if (!L.length) return testa + '<p class="vuoto">Nessun ordine in questo periodo: gli andamenti compaiono man mano che inserisci ordini.</p>';
+
+  // andamento nel tempo
+  const passo = I.giorni <= 31 ? 'g' : I.giorni <= 120 ? 's' : 'm';
+  const chiave = d => passo === 'g' ? d : passo === 's' ? lunedi(d) : d.slice(0, 7);
+  const B = {};
+  for (let d = I.inizio; d <= I.fine; d = piuGiorni(d, 1)) B[chiave(d)] = 0;
+  L.forEach(x => { B[chiave(x.data)] = (B[chiave(x.data)] || 0) + 1; });
+  const keys = Object.keys(B).sort(), maxB = Math.max(1, ...Object.values(B));
+  const etich = k => passo === 'm' ? new Date(k + '-15T12:00').toLocaleDateString('it-IT', {month: 'short'}) : new Date(k + 'T12:00').toLocaleDateString('it-IT', {day: 'numeric', month: 'short'});
+  const ogni = Math.ceil(keys.length / 8);
+  const tempo = `<div class="colonne">${keys.map(k => `<div title="${esc(etich(k))}: ${B[k]} ordini"><i style="height:${B[k] / maxB * 100}%"></i></div>`).join('')}</div>
+    <div class="col-et">${keys.map((k, i) => `<span>${i % ogni === 0 ? esc(etich(k)) : ''}</span>`).join('')}</div>`;
+
+  // prodotti
+  const conta = (A, f) => { const m = {}; A.forEach(x => f(x).forEach(k => m[k] = (m[k] || 0) + 1)); return m; };
+  const prodL = conta(L, x => [x.nome]), prodP = P ? conta(P, x => [x.nome]) : {};
+  const qta = {}; L.forEach(x => { const k = x.nome; qta[k] = qta[k] || {}; qta[k][x.unita || ''] = (qta[k][x.unita || ''] || 0) + (Number(x.qta) || 0); });
+  const prod = Object.entries(prodL).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({k, v, extra: `<div class="hb-x">${Object.entries(qta[k]).map(([u, q]) => `${esc(Math.round(q * 10) / 10)} ${esc(u)}`).join(' + ')} ${P ? delta(v, prodP[k] || 0) : ''}</div>`}));
+  const mai = D.presets.map(p => p.nome).filter(n => !prodL[n]);
+
+  // gusti e voci
+  const vociL = conta(L, x => Object.values(x.scelte || {}).flat());
+  const voci = Object.entries(vociL).sort((a, b) => b[1] - a[1]);
+  const tutteVoci = [...new Set(D.presets.flatMap(p => (p.campi || []).flatMap(c => c.voci)))];
+  const vociMai = tutteVoci.filter(v => !vociL[v]);
+
+  // giorni della settimana
+  const GS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'], gs = [0, 0, 0, 0, 0, 0, 0];
+  L.forEach(x => { gs[(new Date(x.data + 'T12:00').getDay() + 6) % 7]++; });
+
+  const kpi = `<div class="tot">
+    <div><b>${L.length}</b><span>ordini ${P ? delta(L.length, P.length) : ''}</span></div>
+    ${puo.soldi() ? `<div><b>${euro(incL)}</b><span>totale ordini ${P ? delta(incL, incP) : ''}</span></div><div><b>${euro(L.length ? incL / L.length : 0)}</b><span>media per ordine</span></div>` : ''}
+    <div><b>${esc(prod[0] ? prod[0].k : '—')}</b><span>il più richiesto</span></div></div>`;
+  return testa + kpi +
+    `<div class="griglia">
+    <div class="blocco ampio"><h3>Ordini nel tempo <span class="det">${passo === 'g' ? 'per giorno' : passo === 's' ? 'per settimana' : 'per mese'}</span></h3>${tempo}</div>
+    <div class="blocco"><h3>Cosa vendi di più</h3>${barre(prod, r => r.v + (r.v === 1 ? ' ordine' : ' ordini'))}
+      ${mai.length ? `<p class="det"><b>Nessun ordine nel periodo:</b> ${esc(mai.join(', '))}</p>` : ''}</div>
+    <div class="blocco"><h3>Gusti e voci più richiesti</h3>${voci.length ? barre(voci.slice(0, 12).map(([k, v]) => ({k, v}))) : '<p class="det">Ancora nessuna scelta registrata.</p>'}
+      ${voci.length > 3 ? `<p class="det"><b>Meno richiesti:</b> ${esc(voci.slice(-3).reverse().map(([k, v]) => `${k} (${v})`).join(', '))}</p>` : ''}
+      ${vociMai.length ? `<p class="det"><b>Mai scelti:</b> ${esc(vociMai.slice(0, 15).join(', '))}${vociMai.length > 15 ? '…' : ''}</p>` : ''}</div>
+    <div class="blocco"><h3>Giorni più carichi</h3>${barre(GS.map((k, i) => ({k, v: gs[i]})))}</div>
+    </div>`;
 }
 
 /* ---------- Vista: impostazioni ---------- */
@@ -458,6 +567,9 @@ const azioni = {
   salvaPin() { const pin = $('#pinNuovo').value.trim(); ricorda('mldc-pinok', pin); mettiConfig({...D.config, pin}); toast('PIN salvato'); },
   tutti() { meseArch = ''; render(); },
   csv: esportaCSV,
+  xlsx() { esportaExcel(archiviati(), `archivio-${meseArch || 'completo'}`, false); },
+  gfogli() { esportaExcel(archiviati(), `archivio-${meseArch || 'completo'}`, true); },
+  xlsxPeriodo() { const I = intervallo(); esportaExcel(nelPeriodo(I.inizio, I.fine), `andamenti-${I.inizio}-${I.fine}`, false); },
   backup() { scarica(`backup-mylove-${oggi()}.json`, JSON.stringify({app: 'mldc', versione: 1, data: new Date().toISOString(), presets: D.presets, ordini: D.ordini, config: D.config}), 'application/json'); },
   salvaFb() {
     const t = $('#fbCfg').value.trim();
@@ -490,6 +602,7 @@ document.addEventListener('click', e => {
   if (d.st) { const x = D.ordini.find(o => o.id === d.st); if (x) metti('ordini', {...x, stato: (x.stato + 1) % 4}); return; }
   if (d.setst) { const [id, i] = d.setst.split(':'); const x = D.ordini.find(o => o.id === id); chiudi(); if (x) metti('ordini', {...x, stato: Number(i)}); return; }
   if (d.sotto) { sotto = d.sotto; return render(); }
+  if (d.periodo) { periodo = d.periodo; ricorda('mldc-periodo', periodo); return render(); }
   if (d.modpre) return apriPreset(d.modpre);
   if (d.su !== undefined || d.giu !== undefined) {
     const pre = [...D.presets].sort((a, b) => (a.ord || 0) - (b.ord || 0));
