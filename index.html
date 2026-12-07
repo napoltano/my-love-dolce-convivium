@@ -63,7 +63,8 @@ textarea{min-height:72px;resize:vertical}
 .tile{display:flex;flex-direction:column;border:1px solid var(--line);background:#fff;border-radius:var(--r);overflow:hidden;cursor:pointer;text-align:left;padding:0;transition:border-color .15s,transform .15s}
 .tile:hover{border-color:var(--rosa)}
 .tile:active{transform:scale(.98)}
-.tile .img{aspect-ratio:4/3;background:var(--rosa-ch);display:grid;place-items:center;font:400 44px Parisienne,cursive;color:var(--rosa)}
+.tile .img{aspect-ratio:4/3;background:linear-gradient(180deg,#fff,var(--rosa-ch));display:grid;place-items:center}
+.tile .img svg{width:82%;height:82%}
 .tile .img img{width:100%;height:100%;object-fit:cover;display:block}
 @media(max-width:520px){.tile .img{aspect-ratio:3/2}}
 .tile .tx{padding:10px 12px 12px}
@@ -117,6 +118,11 @@ textarea{min-height:72px;resize:vertical}
 .prow2{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px}
 .prow2 .mini-img{width:54px;height:54px;border-radius:10px;background:var(--rosa-ch);display:grid;place-items:center;font:400 28px Parisienne,cursive;color:var(--rosa);overflow:hidden;flex:none}
 .prow2 .mini-img img{width:100%;height:100%;object-fit:cover}
+.prow2 .mini-img svg{width:90%;height:90%}
+.disegni{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.dis{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-weight:700;color:var(--mute)}
+.dis svg{width:100%;height:auto;aspect-ratio:4/3}
+.dis[aria-pressed=true]{border-color:var(--rosa);background:var(--rosa-ch);color:var(--rosa-sc)}
 .prow2 div{flex:1}
 .sez{margin-top:28px}
 .sez h2{font-size:18px;margin-bottom:10px}
@@ -159,6 +165,94 @@ code{background:var(--soft);padding:1px 6px;border-radius:6px;font-size:14px;ove
 <div class="velo" id="velo"><div class="foglio" id="foglio" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <linearGradient id="g-rosa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f9d3e0"/><stop offset="1" stop-color="#f1b3c8"/></linearGradient>
+  <linearGradient id="g-forno" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecb873"/><stop offset="1" stop-color="#c9843f"/></linearGradient>
+  <linearGradient id="g-ciocc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a4b37"/><stop offset="1" stop-color="#5c2e22"/></linearGradient>
+</defs>
+<!-- Torta -->
+<symbol id="d-torta" viewBox="0 0 120 90">
+  <ellipse cx="60" cy="80" rx="46" ry="6" fill="#efc9d6"/>
+  <path d="M24 46h72v26a7 7 0 0 1-7 7H31a7 7 0 0 1-7-7z" fill="url(#g-rosa)"/>
+  <rect x="24" y="62" width="72" height="5" fill="#fff" opacity=".7"/>
+  <ellipse cx="60" cy="46" rx="36" ry="9" fill="#fff"/>
+  <path d="M24 46c0 5 3 9 6 6s2 6 6 6 4-9 7-6 3 8 7 8 3-8 6-7 4 9 8 8 3-8 6-7 3 7 6 6 3-6 5-5 3 5 5 4 2-6 4-9z" fill="#fff"/>
+  <circle cx="44" cy="43" r="4" fill="#d6336c"/><circle cx="60" cy="40" r="4" fill="#d6336c"/><circle cx="76" cy="43" r="4" fill="#d6336c"/>
+  <rect x="58" y="20" width="4" height="18" rx="2" fill="#f4a7c0"/>
+  <path d="M60 9c5 6 4 10 0 10s-5-4 0-10z" fill="#f5a623"/>
+</symbol>
+<!-- Buffet con torta -->
+<symbol id="d-buffet" viewBox="0 0 120 90">
+  <ellipse cx="60" cy="76" rx="56" ry="10" fill="#efc9d6"/>
+  <ellipse cx="60" cy="73" rx="52" ry="8" fill="#fff"/>
+  <path d="M42 44h30v22a4 4 0 0 1-4 4H46a4 4 0 0 1-4-4z" fill="url(#g-rosa)"/>
+  <ellipse cx="57" cy="44" rx="15" ry="4.5" fill="#fff"/>
+  <circle cx="51" cy="42" r="2.6" fill="#d6336c"/><circle cx="63" cy="42" r="2.6" fill="#d6336c"/>
+  <rect x="55.5" y="28" width="3" height="12" rx="1.5" fill="#f4a7c0"/><path d="M57 21c3.5 4 3 7 0 7s-3.5-3 0-7z" fill="#f5a623"/>
+  <path d="M12 72l3-9h12l3 9z" fill="#d6336c"/><circle cx="21" cy="61" r="6" fill="url(#g-ciocc)"/>
+  <path d="M26 76l3-8h10l3 8z" fill="#f1b3c8"/><circle cx="34" cy="66" r="5" fill="#fff"/><circle cx="34" cy="63" r="1.8" fill="#d6336c"/>
+  <circle cx="86" cy="66" r="7" fill="url(#g-forno)"/><circle cx="86" cy="62" r="3" fill="#fff"/>
+  <circle cx="101" cy="69" r="6" fill="url(#g-forno)"/><circle cx="101" cy="66" r="2.5" fill="url(#g-ciocc)"/>
+  <path d="M74 74l8-10 8 10z" fill="#fff" stroke="#e9c7d3"/>
+</symbol>
+<!-- Buffet salato -->
+<symbol id="d-salato" viewBox="0 0 120 90">
+  <ellipse cx="60" cy="74" rx="56" ry="11" fill="#efc9d6"/>
+  <ellipse cx="60" cy="71" rx="52" ry="9" fill="#fff"/>
+  <circle cx="26" cy="64" r="10" fill="url(#g-forno)"/><circle cx="26" cy="64" r="7" fill="#e0533d"/><circle cx="23" cy="62" r="1.6" fill="#fff"/><circle cx="29" cy="66" r="1.6" fill="#fff"/>
+  <circle cx="48" cy="70" r="9" fill="url(#g-forno)"/><circle cx="48" cy="70" r="6" fill="#e0533d"/><circle cx="46" cy="68" r="1.4" fill="#fff"/><circle cx="50" cy="71" r="1.4" fill="#3d8b4f"/>
+  <path d="M60 68l14-26 14 26z" fill="#fbf3e6" stroke="#e2cfb5"/><path d="M63 63h22" stroke="#7cb342" stroke-width="3"/><path d="M65 58h18" stroke="#f3a8a0" stroke-width="2.5"/>
+  <path d="M80 72l12-22 12 22z" fill="#fbf3e6" stroke="#e2cfb5"/><path d="M83 67h18" stroke="#7cb342" stroke-width="3"/>
+  <rect x="34" y="52" width="16" height="9" rx="4" fill="url(#g-forno)"/><path d="M38 52v9M42 52v9M46 52v9" stroke="#b5732f" stroke-width="1"/>
+</symbol>
+<!-- Dolci piccoli (piccola pasticceria) -->
+<symbol id="d-piccola" viewBox="0 0 120 90">
+  <rect x="8" y="66" width="104" height="12" rx="6" fill="#efc9d6"/>
+  <g><path d="M14 68l4-16h18l4 16z" fill="#d6336c"/><path d="M18 52v16M23 52v16M28 52v16M33 52v16" stroke="#b0224f" stroke-width="1"/><circle cx="27" cy="46" r="10" fill="url(#g-ciocc)"/><circle cx="27" cy="38" r="2.5" fill="#d6336c"/></g>
+  <g><path d="M44 68l4-16h18l4 16z" fill="#f1b3c8"/><path d="M48 52v16M53 52v16M58 52v16M63 52v16" stroke="#e48aa9" stroke-width="1"/><path d="M47 52c0-14 20-14 20 0z" fill="#fff"/><path d="M50 46c4-6 10-6 14 0" fill="none" stroke="#f1b3c8" stroke-width="2"/><circle cx="57" cy="37" r="3" fill="#d6336c"/></g>
+  <g><path d="M74 68l4-16h18l4 16z" fill="#d6336c"/><path d="M78 52v16M83 52v16M88 52v16M93 52v16" stroke="#b0224f" stroke-width="1"/><ellipse cx="87" cy="50" rx="12" ry="5" fill="url(#g-forno)"/><circle cx="82" cy="47" r="3" fill="#e0533d"/><circle cx="89" cy="46" r="3" fill="#8e44ad"/><circle cx="94" cy="49" r="2.5" fill="#7cb342"/></g>
+</symbol>
+<!-- Dolci grandi (grande pasticceria) -->
+<symbol id="d-grande" viewBox="0 0 120 90">
+  <ellipse cx="60" cy="78" rx="54" ry="7" fill="#efc9d6"/>
+  <g transform="rotate(-18 34 56)"><rect x="12" y="48" width="44" height="16" rx="8" fill="url(#g-forno)"/><path d="M20 48v16M28 48v16M36 48v16M44 48v16" stroke="#b5732f" stroke-width="1.2" opacity=".6"/><ellipse cx="12" cy="56" rx="6" ry="8" fill="#fff"/><ellipse cx="56" cy="56" rx="6" ry="8" fill="#fff"/><circle cx="11" cy="54" r="1.5" fill="#7cb342"/><circle cx="57" cy="58" r="1.5" fill="url(#g-ciocc)"/></g>
+  <path d="M62 76c0-22 14-34 24-34s22 12 22 34z" fill="url(#g-forno)"/>
+  <path d="M68 76c2-16 10-26 18-26s16 10 17 26M74 76c2-11 7-18 12-18s11 7 12 18M80 76c2-6 4-9 6-9s5 3 6 9" fill="none" stroke="#a8652a" stroke-width="1.6"/>
+  <path d="M86 40c2 0 3 2 2 3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+</symbol>
+<!-- Panettone -->
+<symbol id="d-panettone" viewBox="0 0 120 90">
+  <ellipse cx="60" cy="80" rx="36" ry="6" fill="#efc9d6"/>
+  <path d="M30 44c0-24 60-24 60 0z" fill="url(#g-forno)"/>
+  <path d="M38 34c6-6 12 0 18-5M62 30c6 4 12-2 18 4" fill="none" stroke="#a8652a" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="48" cy="40" r="2" fill="#6b3a2e"/><circle cx="70" cy="37" r="2" fill="#6b3a2e"/><circle cx="58" cy="32" r="2" fill="#e0533d"/>
+  <path d="M28 44h64v30a4 4 0 0 1-4 4H32a4 4 0 0 1-4-4z" fill="#d6336c"/>
+  <path d="M28 52h64M28 70h64" stroke="#fff" stroke-width="2" opacity=".7"/>
+  <path d="M44 44v34M60 44v34M76 44v34" stroke="#b0224f" stroke-width="1" opacity=".5"/>
+</symbol>
+<!-- Kit da 3 -->
+<symbol id="d-kit" viewBox="0 0 120 90">
+  <ellipse cx="60" cy="81" rx="52" ry="5" fill="#efc9d6"/>
+  <g><path d="M10 52c0-14 30-14 30 0z" fill="url(#g-forno)"/><rect x="9" y="52" width="32" height="26" rx="3" fill="#d6336c"/><path d="M9 60h32" stroke="#fff" stroke-width="2" opacity=".7"/></g>
+  <g><path d="M45 44c0-15 30-15 30 0z" fill="url(#g-forno)"/><rect x="44" y="44" width="32" height="34" rx="3" fill="#f1b3c8"/><path d="M44 53h32" stroke="#fff" stroke-width="2" opacity=".8"/></g>
+  <g><path d="M80 52c0-14 30-14 30 0z" fill="url(#g-forno)"/><rect x="79" y="52" width="32" height="26" rx="3" fill="#d6336c"/><path d="M79 60h32" stroke="#fff" stroke-width="2" opacity=".7"/></g>
+  <path d="M60 30c-10-12-22-6-12 0zM60 30c10-12 22-6 12 0z" fill="#b0224f"/><circle cx="60" cy="30" r="3" fill="#d6336c"/>
+</symbol>
+<!-- Cesta -->
+<symbol id="d-cesta" viewBox="0 0 120 90">
+  <ellipse cx="60" cy="82" rx="46" ry="5" fill="#efc9d6"/>
+  <path d="M28 46a32 30 0 0 1 64 0" fill="none" stroke="#b5732f" stroke-width="4"/>
+  <rect x="68" y="14" width="10" height="34" rx="3" fill="#3d6b4f"/><rect x="69.5" y="8" width="7" height="10" rx="2" fill="#f5c542"/>
+  <path d="M38 46c0-16 26-16 26 0z" fill="url(#g-forno)"/>
+  <rect x="78" y="34" width="16" height="12" rx="2" fill="#fff" stroke="#e2cfb5"/>
+  <path d="M18 46h84l-9 32H27z" fill="url(#g-forno)"/>
+  <path d="M22 54h76M25 62h70M27 70h66" stroke="#a8652a" stroke-width="1.6"/>
+  <path d="M34 46l3 32M48 46l2 32M62 46v32M76 46l-2 32M90 46l-3 32" stroke="#a8652a" stroke-width="1.2" opacity=".6"/>
+  <path d="M60 50c-12-10-22-2-10 4zM60 50c12-10 22-2 10 4z" fill="#d6336c"/><circle cx="60" cy="51" r="3.5" fill="#b0224f"/>
+  <path d="M58 53l-6 14M62 53l6 14" stroke="#d6336c" stroke-width="3" stroke-linecap="round"/>
+</symbol>
+</svg>
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body>

@@ -4,8 +4,8 @@ App interna per il banco e il laboratorio: ordini su prenotazione, preselezioni 
 
 ## Cosa fa
 
-- **Preselezioni con foto**: pulsanti rapidi (buffet con o senza torta, piccola e grande pasticceria, torta al kg, panettone, kit da 3, kit cesta…) con foto, gusti e voci già spuntate. Si creano da *Impostazioni* oppure da un ordine con "Salva come nuova preselezione".
-- **Ordini personalizzati**: cliente, ritiro, quantità, gusti e contenuti, scritta sulla torta, note, foto di riferimento, prezzo, acconto e stato.
+- **Preselezioni con disegni o foto**: pulsanti rapidi (buffet con o senza torta, piccola e grande pasticceria, torta al kg, panettone, kit da 3, kit cesta…), ognuno con il suo disegno o una foto tua. Si creano da *Impostazioni* oppure da un ordine con "Salva come nuova preselezione".
+- **Ordini personalizzati**: cliente, ritiro, kg (o persone e pezzi), gusto scritto a mano, contenuti, scritta sulla torta, note, foto di riferimento, prezzo, acconto e stato.
 - **Ruoli**:
   - **Amministratore**: può fare tutto, anche gestire preselezioni, PIN e backup.
   - **Banconista**: ordini e archivio.

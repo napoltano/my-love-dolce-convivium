@@ -25,6 +25,16 @@ const leggi = k => { try { return localStorage.getItem(k); } catch (e) { return 
 
 const STATI = ['Da fare', 'In lavorazione', 'Pronto', 'Consegnato'];
 const UNITA = ['persone', 'kg', 'pezzi', 'kit'];
+const DISEGNI = {torta: 'Torta', buffet: 'Buffet con torta', salato: 'Buffet salato', piccola: 'Dolci piccoli', grande: 'Dolci grandi', panettone: 'Panettone', kit: 'Kit', cesta: 'Cesta'};
+const ICONA_ID = {p1: 'buffet', p2: 'salato', p3: 'piccola', p8: 'grande', p4: 'torta', p5: 'panettone', p6: 'kit', p7: 'cesta'};
+function iconaPer(p) {
+  if (DISEGNI[p.icona]) return p.icona;
+  if (ICONA_ID[p.id]) return ICONA_ID[p.id];
+  const n = (p.nome || '').toLowerCase();
+  return /buffet/.test(n) ? (/senza/.test(n) ? 'salato' : 'buffet') : /piccol|mignon/.test(n) ? 'piccola' : /grand|cannol|sfoglia/.test(n) ? 'grande' : /panett|pandoro/.test(n) ? 'panettone' : /cest/.test(n) ? 'cesta' : /kit|confez|scatol/.test(n) ? 'kit' : 'torta';
+}
+const disegno = k => `<svg viewBox="0 0 120 90" aria-hidden="true"><use href="#d-${k}"/></svg>`;
+const etichettaQta = u => ({kg: 'Kg', persone: 'Persone', pezzi: 'Pezzi', kit: 'Kit'}[u] || 'Kg');
 const RUOLI = {admin: 'Amministratore', banco: 'Banconista', lab: 'Pasticciere'};
 const VISTE = {admin: ['nuovo', 'ordini', 'prod', 'archivio', 'stats', 'imp'], banco: ['nuovo', 'ordini', 'prod', 'archivio'], lab: ['prod', 'ordini']};
 const ETICHETTE = {nuovo: 'Nuovo', ordini: 'Ordini', prod: 'Produzione', archivio: 'Archivio', stats: 'Andamenti', imp: 'Gestione'};
@@ -39,17 +49,17 @@ const ICONE = {
 
 /* ---------- Dati di partenza (esempi, modificabili) ---------- */
 const SEED_P = [
-  {id: 'p1', ord: 1, nome: 'Buffet con torta', gruppo: 'Feste', unita: 'persone', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto torta', voci: ['Chantilly', 'Cioccolato', 'Pistacchio', 'Frutti di bosco', 'Millefoglie']}, {titolo: 'Nel buffet', voci: ['Piccola pasticceria', 'Salatini', 'Pizzette', 'Tramezzini', 'Rustici']}]},
-  {id: 'p2', ord: 2, nome: 'Buffet senza torta', gruppo: 'Feste', unita: 'persone', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Nel buffet', voci: ['Piccola pasticceria', 'Salatini', 'Pizzette', 'Tramezzini', 'Rustici']}]},
-  {id: 'p3', ord: 3, nome: 'Piccola pasticceria', gruppo: 'Feste', unita: 'kg', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Assortimento', voci: ['Bignè', 'Cannoli', 'Babà', 'Crostatine', 'Mignon al cioccolato', 'Frutta']}]},
-  {id: 'p8', ord: 4, nome: 'Grande pasticceria', gruppo: 'Feste', unita: 'pezzi', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Assortimento', voci: ['Cannoli', 'Sfogliatelle', 'Cornetti', 'Babà', 'Cassatine', 'Diplomatici', 'Graffe']}]},
-  {id: 'p4', ord: 5, nome: 'Torta', gruppo: 'Feste', unita: 'kg', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto', voci: ['Chantilly', 'Cioccolato', 'Pistacchio', 'Frutti di bosco', 'Nutella']}, {titolo: 'Decorazione', voci: ['Panna', 'Pasta di zucchero', 'Frutta fresca', 'Cialda con foto']}]},
-  {id: 'p5', ord: 6, nome: 'Panettone singolo', gruppo: 'Natale', unita: 'pezzi', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto', voci: ['Classico', 'Senza canditi', 'Cioccolato', 'Pistacchio', 'Pandoro']}]},
-  {id: 'p6', ord: 7, nome: 'Kit da 3', gruppo: 'Natale', unita: 'kit', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusti (scegline 3)', voci: ['Classico', 'Senza canditi', 'Cioccolato', 'Pistacchio', 'Pandoro']}]},
-  {id: 'p7', ord: 8, nome: 'Kit cesta', gruppo: 'Natale', unita: 'kit', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Contenuto', voci: ['Panettone', 'Pandoro', 'Torrone', 'Spumante', 'Biscotti', 'Cioccolatini', 'Confettura']}, {titolo: 'Confezione', voci: ['Cesta in vimini', 'Scatola regalo', 'Nastro rosa', "Biglietto d'auguri"]}]}
+  {id: 'p1', ord: 1, nome: 'Buffet con torta', gruppo: 'Feste', unita: 'persone', prezzo: 0, icona: 'buffet', foto: '', pre: {}, campi: [{titolo: 'Nel buffet', voci: ['Piccola pasticceria', 'Salatini', 'Pizzette', 'Tramezzini', 'Rustici']}]},
+  {id: 'p2', ord: 2, nome: 'Buffet senza torta', gruppo: 'Feste', unita: 'persone', prezzo: 0, icona: 'salato', foto: '', pre: {}, campi: [{titolo: 'Nel buffet', voci: ['Piccola pasticceria', 'Salatini', 'Pizzette', 'Tramezzini', 'Rustici']}]},
+  {id: 'p3', ord: 3, nome: 'Piccola pasticceria', gruppo: 'Feste', unita: 'kg', prezzo: 0, icona: 'piccola', foto: '', pre: {}, campi: [{titolo: 'Assortimento', voci: ['Bignè', 'Cannoli', 'Babà', 'Crostatine', 'Mignon al cioccolato', 'Frutta']}]},
+  {id: 'p8', ord: 4, nome: 'Grande pasticceria', gruppo: 'Feste', unita: 'pezzi', prezzo: 0, icona: 'grande', foto: '', pre: {}, campi: [{titolo: 'Assortimento', voci: ['Cannoli', 'Sfogliatelle', 'Cornetti', 'Babà', 'Cassatine', 'Diplomatici', 'Graffe']}]},
+  {id: 'p4', ord: 5, nome: 'Torta', gruppo: 'Feste', unita: 'kg', prezzo: 0, icona: 'torta', foto: '', pre: {}, campi: [{titolo: 'Decorazione', voci: ['Panna', 'Pasta di zucchero', 'Frutta fresca', 'Cialda con foto']}]},
+  {id: 'p5', ord: 6, nome: 'Panettone singolo', gruppo: 'Natale', unita: 'pezzi', prezzo: 0, icona: 'panettone', foto: '', pre: {}, campi: []},
+  {id: 'p6', ord: 7, nome: 'Kit da 3', gruppo: 'Natale', unita: 'kit', prezzo: 0, icona: 'kit', foto: '', pre: {}, campi: []},
+  {id: 'p7', ord: 8, nome: 'Kit cesta', gruppo: 'Natale', unita: 'kit', prezzo: 0, icona: 'cesta', foto: '', pre: {}, campi: [{titolo: 'Contenuto', voci: ['Panettone', 'Pandoro', 'Torrone', 'Spumante', 'Biscotti', 'Cioccolatini', 'Confettura']}, {titolo: 'Confezione', voci: ['Cesta in vimini', 'Scatola regalo', 'Nastro rosa', "Biglietto d'auguri"]}]}
 ];
 const SEED_O = [
-  {id: 'o1', presetId: 'p4', nome: 'Torta', cliente: 'Giulia R. (esempio)', tel: '', data: oggi(), ora: '18:30', qta: 2, unita: 'kg', scelte: {Gusto: ['Pistacchio'], Decorazione: ['Panna']}, scritta: 'Buon compleanno Sofia', note: '', foto: '', prezzo: 0, acconto: 10, stato: 0, creato: Date.now()}
+  {id: 'o1', presetId: 'p4', nome: 'Torta', cliente: 'Giulia R. (esempio)', tel: '', data: oggi(), ora: '18:30', qta: 2, unita: 'kg', gusto: 'Pistacchio', scelte: {Decorazione: ['Panna']}, scritta: 'Buon compleanno Sofia', note: '', foto: '', prezzo: 0, acconto: 10, stato: 0, creato: Date.now()}
 ];
 
 /* ---------- Stato ---------- */
@@ -214,10 +224,10 @@ function vistaLogin() {
 }
 
 /* ---------- Vista: nuovo ordine ---------- */
-function immagine(p) { return imgOk(p.foto) ? `<img src="${p.foto}" alt="">` : esc((p.nome || '?').trim().charAt(0).toUpperCase()); }
+function immagine(p) { return imgOk(p.foto) ? `<img src="${p.foto}" alt="">` : disegno(iconaPer(p)); }
 function vNuovo() {
   const gruppi = [...new Set(D.presets.map(p => p.gruppo || 'Altro'))];
-  return `<div class="titolo"><div><h1>Nuovo ordine</h1><p class="sotto">Tocca una preselezione: gusti e foto si compilano da soli.</p></div>
+  return `<div class="titolo"><div><h1>Nuovo ordine</h1><p class="sotto">Tocca un prodotto per iniziare l'ordine.</p></div>
     ${puo.admin() ? '<button class="btn" data-vista="imp">Gestisci preselezioni</button>' : ''}</div>` +
     (gruppi.map(g => `<section class="gruppo"><h2>${esc(g)}</h2><div class="tiles">${
       D.presets.filter(p => (p.gruppo || 'Altro') === g).map(p => `<button class="tile" data-p="${esc(p.id)}"><div class="img">${immagine(p)}</div>
@@ -227,7 +237,8 @@ function vNuovo() {
 const unitaSing = u => u === 'persone' ? 'persona' : u === 'pezzi' ? 'pezzo' : u;
 
 /* ---------- Vista: ordini ---------- */
-const riassunto = x => Object.values(x.scelte || {}).flat().join(', ');
+const vociOrdine = x => [...(x.gusto ? [x.gusto.trim().charAt(0).toUpperCase() + x.gusto.trim().slice(1)] : []), ...Object.values(x.scelte || {}).flat()];
+const riassunto = x => vociOrdine(x).join(', ');
 function filtra(L) {
   if (!query) return L;
   const q = query.toLowerCase();
@@ -262,7 +273,7 @@ function vProd() {
     <input class="cerca" id="giornoProd" type="date" value="${esc(giornoProd)}" aria-label="Giorno" style="max-width:200px"></div>` +
     (Object.keys(G).length ? Object.entries(G).map(([n, R]) => {
       const tot = {}, cnt = {};
-      R.forEach(x => { tot[x.unita || ''] = (tot[x.unita || ''] || 0) + (Number(x.qta) || 0); Object.values(x.scelte || {}).flat().forEach(v => cnt[v] = (cnt[v] || 0) + 1); });
+      R.forEach(x => { tot[x.unita || ''] = (tot[x.unita || ''] || 0) + (Number(x.qta) || 0); vociOrdine(x).forEach(v => cnt[v] = (cnt[v] || 0) + 1); });
       return `<div class="blocco"><h3>${esc(n)} <span>${Object.entries(tot).map(([u, q]) => `${esc(q)} ${esc(u)}`).join(' + ')}</span></h3>
         ${Object.keys(cnt).length ? `<div class="conta">${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([v, c]) => `<span>${esc(v)} × ${c}</span>`).join('')}</div>` : ''}
         ${R.map(x => `<div class="prow"><span class="t">${esc(x.ora || '--:--')}</span><button class="corpo" data-o="${esc(x.id)}">${imgOk(x.foto) ? `<img class="thumb" src="${x.foto}" alt="">` : ''}<span>
@@ -302,7 +313,7 @@ function scarica(nome, testo, tipo) {
 }
 function esportaCSV() {
   const c = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const righe = [['Data', 'Ora', 'Cliente', 'Telefono', 'Prodotto', 'Quantità', 'Unità', 'Scelte', 'Scritta', 'Note', 'Prezzo', 'Acconto', 'Stato']];
+  const righe = [['Data', 'Ora', 'Cliente', 'Telefono', 'Prodotto', 'Kg / pezzi', 'Unità', 'Gusto e scelte', 'Scritta', 'Note', 'Prezzo', 'Acconto', 'Stato']];
   archiviati().forEach(x => righe.push([x.data, x.ora, x.cliente, x.tel, x.nome, x.qta, x.unita, riassunto(x), x.scritta, x.note, String(x.prezzo || 0).replace('.', ','), String(x.acconto || 0).replace('.', ','), STATI[x.stato]]));
   scarica(`archivio-${meseArch || 'completo'}.csv`, '﻿' + righe.map(r => r.map(c).join(';')).join('\r\n'), 'text/csv');
 }
@@ -317,19 +328,19 @@ function caricaXLSX() {
   });
 }
 function righeOrdini(L) {
-  return L.map(x => ({Data: x.data, Ora: x.ora || '', Cliente: x.cliente || '', Telefono: puo.soldi() ? x.tel || '' : '', Prodotto: x.nome, 'Quantità': Number(x.qta) || 0, 'Unità': x.unita || '',
-    Scelte: riassunto(x), Scritta: x.scritta || '', Note: x.note || '', 'Prezzo €': Number(x.prezzo) || 0, 'Acconto €': Number(x.acconto) || 0, 'Saldo €': (Number(x.prezzo) || 0) - (Number(x.acconto) || 0), Stato: STATI[x.stato] || ''}));
+  return L.map(x => ({Data: x.data, Ora: x.ora || '', Cliente: x.cliente || '', Telefono: puo.soldi() ? x.tel || '' : '', Prodotto: x.nome, 'Kg / pezzi': Number(x.qta) || 0, 'Unità': x.unita || '', Gusto: x.gusto || '',
+    Scelte: Object.values(x.scelte || {}).flat().join(', '), Scritta: x.scritta || '', Note: x.note || '', 'Prezzo €': Number(x.prezzo) || 0, 'Acconto €': Number(x.acconto) || 0, 'Saldo €': (Number(x.prezzo) || 0) - (Number(x.acconto) || 0), Stato: STATI[x.stato] || ''}));
 }
 function riepilogoProdotti(L) {
   const G = {};
-  L.forEach(x => { const g = G[x.nome] = G[x.nome] || {Prodotto: x.nome, Ordini: 0, 'Quantità': 0, 'Unità': x.unita || '', 'Totale €': 0}; g.Ordini++; g['Quantità'] += Number(x.qta) || 0; g['Totale €'] += Number(x.prezzo) || 0; });
+  L.forEach(x => { const g = G[x.nome] = G[x.nome] || {Prodotto: x.nome, Ordini: 0, 'Kg / pezzi': 0, 'Unità': x.unita || '', 'Totale €': 0}; g.Ordini++; g['Kg / pezzi'] += Number(x.qta) || 0; g['Totale €'] += Number(x.prezzo) || 0; });
   return Object.values(G).sort((a, b) => b.Ordini - a.Ordini);
 }
 async function esportaExcel(L, nome, google) {
   try {
     const X = await caricaXLSX(), wb = X.utils.book_new();
     const ws = X.utils.json_to_sheet(righeOrdini(L));
-    ws['!cols'] = [10, 6, 22, 14, 22, 9, 8, 40, 26, 30, 10, 10, 10, 14].map(w => ({wch: w}));
+    ws['!cols'] = [10, 6, 22, 14, 22, 9, 8, 22, 34, 26, 30, 10, 10, 10, 14].map(w => ({wch: w}));
     X.utils.book_append_sheet(wb, ws, 'Ordini');
     const ws2 = X.utils.json_to_sheet(riepilogoProdotti(L)); ws2['!cols'] = [{wch: 24}, {wch: 8}, {wch: 10}, {wch: 8}, {wch: 12}];
     X.utils.book_append_sheet(wb, ws2, 'Per prodotto');
@@ -388,7 +399,7 @@ function vStats() {
   const mai = D.presets.map(p => p.nome).filter(n => !prodL[n]);
 
   // gusti e voci
-  const vociL = conta(L, x => Object.values(x.scelte || {}).flat());
+  const vociL = conta(L, vociOrdine);
   const voci = Object.entries(vociL).sort((a, b) => b[1] - a[1]);
   const tutteVoci = [...new Set(D.presets.flatMap(p => (p.campi || []).flatMap(c => c.voci)))];
   const vociMai = tutteVoci.filter(v => !vociL[v]);
@@ -439,7 +450,7 @@ function apriOrdine(id, presetId) {
   const es = id && D.ordini.find(x => x.id === id);
   if (es && !puo.ordinare()) return vistaOrdine(es);
   const p = D.presets.find(x => x.id === (es ? es.presetId : presetId)) || {campi: [], prezzo: 0, pre: {}};
-  W = es ? clona(es) : {id: uid(), presetId: p.id, nome: p.nome, cliente: '', tel: '', data: oggi(), ora: '', qta: 1, unita: p.unita, scelte: clona(p.pre || {}), scritta: '', note: '', foto: imgOk(p.foto) ? p.foto : '', prezzo: Number(p.prezzo) || 0, acconto: 0, stato: 0, creato: Date.now()};
+  W = es ? clona(es) : {id: uid(), presetId: p.id, nome: p.nome, cliente: '', tel: '', data: oggi(), ora: '', qta: 1, unita: p.unita, gusto: '', scelte: clona(p.pre || {}), scritta: '', note: '', foto: imgOk(p.foto) ? p.foto : '', prezzo: Number(p.prezzo) || 0, acconto: 0, stato: 0, creato: Date.now()};
   W._nuovo = !es; W._p = p; prezzoToccato = !!es;
   disegnaOrdine();
 }
@@ -450,7 +461,8 @@ function disegnaOrdine() {
   apri(`<h3>${esc(W.nome)}</h3><p class="sotto">${W._nuovo ? 'Nuovo ordine' : 'Modifica ordine'}</p>
   <div class="riga"><label>Cliente<input data-f="cliente" value="${esc(W.cliente)}" autocomplete="off"></label><label>Telefono<input data-f="tel" type="tel" value="${esc(W.tel)}"></label></div>
   <div class="riga"><label>Data ritiro<input data-f="data" type="date" value="${esc(W.data)}"></label><label>Ora<input data-f="ora" type="time" value="${esc(W.ora)}"></label>
-    <label>Quantità (${esc(W.unita)})<input data-f="qta" type="number" min="0" step="${W.unita === 'kg' ? '0.5' : '1'}" value="${esc(W.qta)}"></label></div>
+    <label>${etichettaQta(W.unita)}<input data-f="qta" type="number" min="0" step="${W.unita === 'kg' ? '0.5' : '1'}" value="${esc(W.qta)}" inputmode="decimal"></label></div>
+  <label>Gusto<input data-f="gusto" value="${esc(W.gusto || '')}" placeholder="Scrivi il gusto, es. pistacchio e lampone" autocomplete="off"></label>
   ${campi.map(t => `<div class="campo"><h4>${esc(t)}</h4><div class="chips">${voci(t).map(v => `<button class="chip" data-c="${esc(t)}" data-v="${esc(v)}" aria-pressed="${(W.scelte[t] || []).includes(v)}">${esc(v)}</button>`).join('')}</div>
     <div class="agg"><input placeholder="Aggiungi a ${esc(t.toLowerCase())}…" data-nuovo="${esc(t)}"><button class="btn mini" data-aggiungi="${esc(t)}">Aggiungi</button></div></div>`).join('')}
   <label>Scritta sulla torta<input data-f="scritta" value="${esc(W.scritta)}" placeholder="es. Auguri Marco"></label>
@@ -474,7 +486,7 @@ function leggiOrdine() {
 }
 function vistaOrdine(x) {
   apri(`<h3>${esc(x.nome)}</h3><p class="sotto">${esc(giornoLungo(x.data))}${x.ora ? ' · ore ' + esc(x.ora) : ''}</p>
-  <dl class="vista"><dt>Cliente</dt><dd>${esc(x.cliente)}</dd><dt>Quantità</dt><dd>${esc(x.qta)} ${esc(x.unita || '')}</dd>
+  <dl class="vista"><dt>Cliente</dt><dd>${esc(x.cliente)}</dd><dt>${etichettaQta(x.unita)}</dt><dd>${esc(x.qta)} ${esc(x.unita || '')}</dd>${x.gusto ? `<dt>Gusto</dt><dd>${esc(x.gusto)}</dd>` : ''}
   ${Object.entries(x.scelte || {}).map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v.join(', '))}</dd>`).join('')}
   ${x.scritta ? `<dt>Scritta sulla torta</dt><dd><span class="scr">«${esc(x.scritta)}»</span></dd>` : ''}${x.note ? `<dt>Note</dt><dd>${esc(x.note)}</dd>` : ''}
   ${imgOk(x.foto) ? `<dt>Foto di riferimento</dt><dd><img src="${x.foto}" alt=""></dd>` : ''}</dl>
@@ -485,15 +497,16 @@ function vistaOrdine(x) {
 /* ---------- Foglio: preselezione ---------- */
 function apriPreset(id) {
   const p = id && D.presets.find(x => x.id === id);
-  E = p ? clona(p) : {id: uid(), ord: Math.max(0, ...D.presets.map(x => x.ord || 0)) + 1, nome: '', gruppo: 'Feste', unita: 'pezzi', prezzo: 0, foto: '', pre: {}, campi: [{titolo: 'Gusto', voci: []}]};
+  E = p ? clona(p) : {id: uid(), ord: Math.max(0, ...D.presets.map(x => x.ord || 0)) + 1, nome: '', gruppo: 'Feste', unita: 'kg', prezzo: 0, icona: 'torta', foto: '', pre: {}, campi: [{titolo: 'Gusto', voci: []}]};
   E.pre = E.pre || {}; E._nuovo = !p;
   disegnaPreset();
 }
 function disegnaPreset() {
-  apri(`<h3>${E._nuovo ? 'Nuova preselezione' : 'Modifica preselezione'}</h3><p class="sotto">Le voci si scrivono una per riga. Tocca una voce sotto "Già selezionati" per farla partire spuntata in ogni nuovo ordine.</p>
+  apri(`<h3>${E._nuovo ? 'Nuova preselezione' : 'Modifica preselezione'}</h3><p class="sotto">Le voci si scrivono una per riga. Il gusto non va qui: si scrive a mano in ogni ordine.</p>
   <div class="foto">${imgOk(E.foto) ? `<img src="${E.foto}" alt="">` : '<span class="ph">Nessuna foto</span>'}
     <div><span class="btn file">${imgOk(E.foto) ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" accept="image/*" data-foto="preset"></span>
     ${imgOk(E.foto) ? ' <button class="btn rosso mini" data-azione="togliFotoPre">Togli</button>' : ''}</div></div>
+  ${imgOk(E.foto) ? '' : `<div class="campo"><h4>Disegno (se non metti una foto)</h4><div class="disegni">${Object.entries(DISEGNI).map(([k, l]) => `<button class="dis" data-icona="${k}" aria-pressed="${iconaPer(E) === k}" title="${l}">${disegno(k)}<span>${l}</span></button>`).join('')}</div></div>`}
   <div class="riga"><label>Nome<input data-e="nome" value="${esc(E.nome)}" placeholder="es. Torta unicorno"></label><label>Gruppo<input data-e="gruppo" value="${esc(E.gruppo)}" placeholder="Feste, Natale, Pasqua…"></label></div>
   <div class="riga"><label>Si vende a<select data-e="unita">${UNITA.map(u => `<option ${E.unita === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
     <label>Prezzo per unità €<input data-e="prezzo" type="number" min="0" step="0.5" value="${esc(E.prezzo)}"></label></div>
@@ -541,7 +554,7 @@ const azioni = {
     leggiOrdine();
     const nome = $('#nomePre').value.trim(); if (!nome) return $('#nomePre').focus();
     const b = W._p || {};
-    const p = {id: uid(), ord: Math.max(0, ...D.presets.map(x => x.ord || 0)) + 1, nome, gruppo: b.gruppo || 'Feste', unita: W.unita, prezzo: Number(b.prezzo) || 0, foto: imgOk(W.foto) ? W.foto : '', pre: clona(W.scelte),
+    const p = {id: uid(), ord: Math.max(0, ...D.presets.map(x => x.ord || 0)) + 1, nome, icona: iconaPer(b), gruppo: b.gruppo || 'Feste', unita: W.unita, prezzo: Number(b.prezzo) || 0, foto: imgOk(W.foto) ? W.foto : '', pre: clona(W.scelte),
       campi: Object.keys(W.scelte).map(t => ({titolo: t, voci: [...new Set([...(((b.campi || []).find(c => c.titolo === t) || {}).voci || []), ...W.scelte[t]])]}))};
     (b.campi || []).forEach(c => { if (!p.campi.some(x => x.titolo === c.titolo)) p.campi.push(clona(c)); });
     metti('presets', p); $('#salvaPre').classList.remove('on'); toast(`Preselezione "${nome}" creata`);
@@ -629,6 +642,7 @@ document.addEventListener('click', e => {
       k < 0 ? a.push(d.v) : a.splice(k, 1); t.setAttribute('aria-pressed', k < 0); return;
     }
     if (d.delc !== undefined) { E.campi.splice(Number(d.delc), 1); return disegnaPreset(); }
+    if (d.icona) { E.icona = d.icona; $$('[data-icona]').forEach(b => b.setAttribute('aria-pressed', b.dataset.icona === d.icona)); return; }
   }
 });
 document.addEventListener('input', e => {
@@ -687,6 +701,18 @@ addEventListener('offline', () => { online = false; render(); });
   const s = await store.get('stato');
   if (s && Array.isArray(s.presets)) D = {config: {pin: ''}, ...s};
   else { D = {presets: clona(SEED_P), ordini: clona(SEED_O), config: {pin: ''}}; salvaLocale(); }
+  if (!leggi('mldc-v3')) {
+    // il gusto ora si scrive a mano: tolgo le sezioni "Gusto" dalle preselezioni e sposto le scelte nel campo gusto
+    D.presets.forEach(p => {
+      p.campi = (p.campi || []).filter(c => !/gust/i.test(c.titolo));
+      Object.keys(p.pre || {}).forEach(k => { if (/gust/i.test(k)) delete p.pre[k]; });
+      p.icona = iconaPer(p);
+    });
+    D.ordini.forEach(o => Object.keys(o.scelte || {}).forEach(k => {
+      if (/gust/i.test(k)) { o.gusto = [o.gusto, ...o.scelte[k]].filter(Boolean).join(', '); delete o.scelte[k]; }
+    }));
+    ricorda('mldc-v3', '1'); salvaLocale();
+  }
   render();
   if (CFG) avviaCloud(CFG);
 })();
