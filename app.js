@@ -593,6 +593,7 @@ function mostraInvito(codice, ruoloInv, nome) {
 function apriAccount() {
   const adm = mioStaff && mioStaff.ruolo === 'admin';
   apri(`<h3>${esc(mioStaff ? mioStaff.nome : 'Account')}</h3><p class="sotto">${esc(utente ? utente.email : '')}${mioStaff ? ' · ' + RUOLI[mioStaff.ruolo] : ''}</p>
+    ${installata() ? '' : '<button class="btn" data-azione="installa" style="width:100%;margin-top:12px">Installa l\'app sullo schermo</button>'}
     ${adm ? `<div class="blocco" style="margin-top:14px"><h3 style="margin:0 0 10px">Invita qualcuno</h3>${bottoniInvito()}</div>` : '<p class="det">Il ruolo lo decide un amministratore da Gestione → Personale.</p>'}
     <div class="piede"><button class="btn rosso" data-azione="esci">Esci da questo dispositivo</button><button class="btn" data-azione="chiudi">Chiudi</button></div>`);
 }
@@ -748,6 +749,8 @@ const azioni = {
     ricorda('mldc-fb', JSON.stringify({apiKey: c.apiKey, authDomain: c.authDomain, projectId: c.projectId, storageBucket: c.storageBucket, messagingSenderId: c.messagingSenderId, appId: c.appId}));
     location.reload();
   },
+  installa,
+  nascondiInstalla() { ricorda('mldc-no-installa', oggi()); aggiornaInstalla(); },
   esci() { chiudi(); if (cloudApi) cloudApi.logout(); },
   hoAccount() { mostraAccesso = true; render(); },
   chiudiInvito() { chiudi(); }
@@ -869,6 +872,45 @@ $('#velo').addEventListener('click', e => { if (e.target.id === 'velo') chiudi()
 addEventListener('online', () => { online = true; render(); });
 addEventListener('offline', () => { online = false; render(); });
 
+/* ---------- Installazione sullo schermo ---------- */
+let promptInstalla = null;
+const installata = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const android = () => /android/i.test(navigator.userAgent);
+const ICO_CONDIVIDI = '<svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>';
+const ICO_PIU = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>';
+const ICO_MENU = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg>';
+function aggiornaInstalla() {
+  const box = $('#installa');
+  const puoi = !installata() && (promptInstalla || ios() || android());
+  if (!puoi || leggi('mldc-no-installa') === oggi()) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="inst"><div class="inst-in"><img src="icon-192.png" alt=""><div><b>Installa l'app</b>Aprila dallo schermo, a tutto schermo.</div>
+    <button class="btn pieno" data-azione="installa">Installa</button><button class="inst-x" data-azione="nascondiInstalla" aria-label="Non ora">×</button></div></div>`;
+}
+async function installa() {
+  if (promptInstalla) {
+    promptInstalla.prompt();
+    const r = await promptInstalla.userChoice.catch(() => null);
+    promptInstalla = null; aggiornaInstalla();
+    if (r && r.outcome === 'accepted') toast('App installata: la trovi tra le app del dispositivo');
+    return;
+  }
+  if (ios()) return apri(`<h3>Installa su iPhone o iPad</h3><p class="sotto">Ci vogliono tre tocchi.</p>
+    <ol class="passi"><li><span>Tocca il pulsante <b>Condividi</b> ${ICO_CONDIVIDI} nella barra di Safari (in basso su iPhone, in alto su iPad).</span></li>
+    <li><span>Scorri e tocca <b>Aggiungi alla schermata Home</b> ${ICO_PIU}.</span></li>
+    <li><span>Tocca <b>Aggiungi</b>. Troverai l'icona con la torta "My Love" tra le tue app.</span></li></ol>
+    <p class="det">Se non vedi la voce, apri questa pagina con Safari e riprova.</p>
+    <div class="piede"><span></span><button class="btn pieno" data-azione="chiudi">Ho capito</button></div>`);
+  apri(`<h3>Installa sullo schermo</h3><p class="sotto">Il tuo browser non mostra il pulsante automatico: si fa dal menu.</p>
+    <ol class="passi"><li><span>Tocca il menu ${ICO_MENU} in alto a destra del browser.</span></li>
+    <li><span>Scegli <b>Installa app</b> oppure <b>Aggiungi a schermata Home</b>.</span></li>
+    <li><span>Conferma. L'icona con la torta "My Love" comparirà tra le tue app.</span></li></ol>
+    <div class="piede"><span></span><button class="btn pieno" data-azione="chiudi">Ho capito</button></div>`);
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptInstalla = e; aggiornaInstalla(); });
+addEventListener('appinstalled', () => { promptInstalla = null; aggiornaInstalla(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
 /* ---------- Avvio ---------- */
 (async () => {
   const s = await store.get('stato');
@@ -886,7 +928,7 @@ addEventListener('offline', () => { online = false; render(); });
     }));
     ricorda('mldc-v3', '1'); salvaLocale();
   }
-  render();
+  render(); aggiornaInstalla();
   if (CFG) avviaCloud(CFG);
 })();
 })();

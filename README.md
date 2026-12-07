@@ -25,7 +25,7 @@ App interna per il banco e il laboratorio: ordini su prenotazione, preselezioni 
 1. Nel repository vai in **Settings → Pages**.
 2. In *Source* scegli **Deploy from a branch**, poi branch `main` e cartella `/ (root)`, e salva.
 3. Dopo un minuto l'app è su `https://<tuo-utente>.github.io/<nome-repository>/`.
-4. Su tablet e telefoni apri il link e usa **Aggiungi a schermata Home**: si apre come un'app.
+4. Su tablet e telefoni apri il link e tocca **Installa** nel riquadro in alto (o dal menu col tuo nome). Su iPhone e iPad l'app mostra i tre passaggi con Safari: Condividi → Aggiungi alla schermata Home. Una volta installata si apre a tutto schermo con l'icona della torta e funziona anche senza rete.
 
 ## Tempo reale con Firebase (gratis)
 
